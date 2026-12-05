@@ -15,3 +15,12 @@ The production SQLite connections really close between `summary` calls. This tes
 ledger and filesystem lifecycle; it is not a physical-device install or a played round.
 Pair it with `Code/Tests/android_stock_career_registration.py` against the final APK for
 the actual packaged ARM64 interpreter/stock-script registration proof.
+
+The BFHQ migration case starts with a 0.1.5 database near its first unlock,
+imports a v2 round with a Basic Assault badge, spends one weapon choice, and
+checks the state after reopening, receipt replay and a score penalty. To pass the
+real ARM64 stock-script probe output through the same test, set
+`BF2_STOCK_ROUND_RECEIPT` to its completed `.round` file and
+`BF2_BFHQ_PROOF_DIR` to a scratch output directory. The resulting `before.txt`
+and `after.txt` can be passed to the engine's `offline_kit.py` runner with
+`--before-purchase`, `--after-purchase` and `--badge-id 1031119`.

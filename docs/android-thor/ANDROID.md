@@ -4,7 +4,7 @@ The ARM64 test application combines the Android SDL/Vulkan client from mackiller
 
 ## Update an existing installation
 
-Install 0.1.5 (version code 6) over 0.1.4 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
+Install 0.1.6 (version code 7) over 0.1.5 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
 
 ## Play an offline round
 
@@ -14,7 +14,7 @@ Install 0.1.5 (version code 6) over 0.1.4 or an earlier signed Thor build. Andro
 4. Choose **Deploy**. At the team, kit and spawn screens, move the right stick and click with RT. The local server uses 50% bot difficulty. The game reads the music named in the map descriptor and fades it as gameplay starts.
 5. Under **Controls → Controller bindings**, assign a Battlefield action to a button or key. You can also assign an action to a hold. With the default Xbox layout, tap B to crouch, hold B for prone, then tap B to stand. Crouch also toggles on the touchscreen. The launcher remembers your **Show touch controls** setting.
 6. Tap the gear or hold Start to open the game options. **Return to game** closes the panel, **Export logs** opens the Android save dialog, and **Return to launcher** leaves the current match available. Use **Resume match** to return with updated controls. To switch maps, use **End current match**, confirm, then deploy again.
-7. Finish a round and check **Career** for completed rounds, score, kills, deaths and rank. LAN sessions and unfinished rounds do not earn offline career credit.
+7. Finish a bot round to credit the local soldier. Open **BFHQ** in the Battlefield 2 main menu to review career progress and earned badges, or use **Career** in the launcher for a summary. You can also start an eligible Singleplayer match from **Deployment → Battlefield 2 main menu**.
 
 The [controller guide](https://github.com/Russianranger/openbf2/blob/android-engine/docs/android-thor/CONTROLS.md) uses the logical button names from the Thor's Xbox mode. **LAN** hosts Conquest at the chosen map size or joins a compatible server. Joining may require a product key from your own installation.
 
@@ -25,7 +25,7 @@ Use a Linux x86-64 host, Git, Python 3, Make, CMake, Ninja, JDK 17 or 21, Androi
 ```sh
 android/build_thor.sh \
   --keystore /private/keys/openbf2.p12 --alias openbf2-thor \
-  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.4-arm64.apk \
+  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.5-arm64.apk \
   --output out/OpenBF2-Thor-arm64.apk
 ```
 
@@ -38,6 +38,19 @@ The build checks out the pinned Android engine under `ports/android-engine`. It 
 | Russianranger Thor design baseline | `4af39ef4157bc1566a32bbb4021ad2f2c3c8a239` |
 | kr4uzi gameplay and bot engine | `02cc5ac818582689efe3452755f40e5f55edc2c7` |
 | mackillerGR Stage 3.7 Android branch | `aefe0f802d9969fa03c0ebad9c9af742dc6231fd` |
+
+## 0.1.6 offline BFHQ
+
+Choose **Deployment → Battlefield 2 main menu**, then use or create an offline Battlefield profile and open **BFHQ**. After a deployed round, select **Continue** at the debrief and open the game menu with Menu/Escape. If the menu still shows the active session, use **Disconnect** to reach BFHQ. Your soldier's score, kills, deaths, and completed rounds carry forward from 0.1.5, along with progress on the same nine-rank ladder. Badges count qualifying rounds played on 0.1.6.
+
+- Finish a bot round to save its score and any new badges. An in-round medal notification marks reaching the threshold. The saved badge appears in BFHQ after round completion. Quitting an unfinished round discards its result.
+- Earn the Basic Assault or Special Operations Combat Badge with five enemy bot kills using the corresponding kit in one round. Anti-Tank, Engineer, Medic, Support, and Sniper each require ten. Team kills and bot-on-bot kills do not count toward these badges.
+- Each promotion from Lance Corporal (500 points) onward on this local ladder earns one choice among the seven base-game kit weapons. An existing soldier receives credit for qualifying ranks reached on the saved score. In BFHQ, select a stock kit weapon and confirm the unlock. At a subsequent deployment, cycle the weapon for that kit before spawning. A confirmed selection persists when the app closes.
+- This release records basic kit badges. Veteran and expert badges, ribbons, medals, and categories such as lifetime vehicle time and accuracy are outside this ruleset. LAN, solo exploration, and third-party ranked servers do not contribute to this career.
+
+The upstream integration restores local round-summary delivery and the original end-of-round movie, handles invalid AI control points on authored layouts, and restores squad requests, commander handoff, and radio message accounting. It also honors authored model detail distances and corrects ARM64 resource cleanup during shutdown.
+
+The signed APK is 50,341,952 bytes with SHA-256 `ef043ca08d99070f2d4da00a8c953b7e4027689d637af569abb2119267a3ccee`. Its signing certificate matches 0.1.5. In a controlled test, its stock co-op scripts recorded a 162-point round with eight kills, one death, and the Basic Assault badge. Importing that round into a 350-point 0.1.5 career earned Lance Corporal at 512 points. The badge and purchased G3 survived reopening the database. The packaged ARM64 deployment code then assembled the G3 for both USMC and MEC Assault and retained it on redeployment. The original movie navigation and native Flash callbacks were checked separately. A full playthrough and visual inspection on the physical Thor are still pending. [Engine revision](https://github.com/Russianranger/openbf2/commit/1a3f4aeac06ee8fe591c2c7584a9dc34708d7c43)
 
 ## 0.1.5 offline starting tickets and launcher icon
 
@@ -129,4 +142,4 @@ An ARM64 dedicated server loaded EA's public 1.50 server data for Strike at Kark
 
 The packaged Python interpreter and career hook processed a controlled local human result through the original scoring and co-op scripts. In an Android 13 Robolectric test using native SQLite, the production launcher read the resulting receipt and displayed Private First Class, 159 points, one completed round, eight kills and one death. Closing and reopening the launcher retained the result. Replaying the same receipt left one database row. Separate tests excluded bots and remote players and exercised the folder picker and LAN browser buttons.
 
-Physical Thor rendering, controls, LAN peer connectivity and a player completing a round with the full retail client remain to be verified. The 0.1.0 Stage 3 renderer could omit baked lighting on static objects. The first handheld check is a Karkand round in airplane mode followed by reopening **Offline career**. This build implements nine local score-based ranks. Battlefield HQ awards and weapon unlocks are future work.
+Physical Thor rendering, controls, LAN peer connectivity and a player completing a round with the full retail client remain to be verified. The 0.1.0 Stage 3 renderer could omit baked lighting on static objects. The first handheld check is a Karkand round in airplane mode followed by reopening **Offline career**. Version 0.1.0 implemented nine local score-based ranks. See the 0.1.6 section above for offline BFHQ support.

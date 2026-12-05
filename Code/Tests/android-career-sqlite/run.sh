@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/lib" "$work/src/main/java/com/mackillergr/bf2" "$work/src/test/java/com/mackillergr/bf2"
 cp "$here/pom.xml" "$work/pom.xml"
 cp "$here/OfflineCareerTest.java" "$work/src/test/java/com/mackillergr/bf2/"
-cp "$root/android/offline-career/java/OfflineCareer.java" "$work/src/main/java/com/mackillergr/bf2/"
+cp "${BF2_ENGINE_ROOT:-$root/ports/android-engine}/android/offline-career/java/OfflineCareer.java" "$work/src/main/java/com/mackillergr/bf2/"
 curl -fsSL https://dl.google.com/dl/android/maven2/androidx/test/monitor/1.7.2/monitor-1.7.2.aar -o "$work/lib/monitor.aar"
 curl -fsSL https://dl.google.com/dl/android/maven2/androidx/test/espresso/espresso-idling-resource/3.6.1/espresso-idling-resource-3.6.1.aar -o "$work/lib/idling.aar"
 python3 - "$work/lib" <<'PYCODE'
