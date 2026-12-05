@@ -3,6 +3,8 @@
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
 #include "BF2Engine.h"
+#include "../OfflineCareer.h"
+#include "../OfflineCareerMatch.h"
 #include "../../PortShim/AndroidGameplayInput.h"
 #if defined(__ANDROID__) && !DEDICATED
 #include "AndroidUiState.h"
@@ -2233,7 +2235,15 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
         if (hudManager && !hudManager->isChatActive()
             && hudManager->getMode() != 13 && hudManager->getMode() != 14)
         {
-            if (settings->boolGet("GSMenu", false) == true && heldLongEnough)   // vptr+0x50
+            bool menuEnabled = settings->boolGet("GSMenu", false);            // vptr+0x50
+#if defined(__ANDROID__)
+            // [CHOSEN, not recovered] Direct deployment suppresses the startup
+            // menu, not the player's explicit return to the original menu/BFHQ.
+            // Keep GSMenu unchanged so this cannot open a menu during boot.
+            if (game && std::getenv("BF2_PORT_DIRECT_START"))
+                menuEnabled = true;
+#endif
+            if (menuEnabled && heldLongEnough)
                 showMenu = true;
         }
         if (showMenu)
@@ -2389,6 +2399,10 @@ float BF2Engine::getAverageFPS() const
 bool BF2Engine::joinServer(const std::string& address, int /*port - taken and never read, BF2.exe 0x405C10*/)
 {
 #if !DEDICATED
+#if defined(__ANDROID__)
+    offline_career_match::selectMenuMode("", false);
+    bf2::offlineCareer::invalidate();
+#endif
     // BF2.exe 0x405C10. A non-developer client must be logged in; the game is torn down, the menu
     // dropped, the join settings written (the SwiffHost supplies the stored password and the profile
     // names), and startGame runs the client branch. On failure the menu comes back.
@@ -2687,6 +2701,18 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
     ui::ISwiffHost* host = menuLogic->getSwiffHost();       // +0x20
     if (host->pollEvent(event))                             // +0x28 on that object
     {
+#if defined(__ANDROID__)
+        if ((event.type == 4 || event.type == 7) && event.args.size() >= 2)
+        {
+            const char* mode = event.args[1].c_str();
+            // The native singleplayer list uses sp1/sp2/sp3. LAN conquest and
+            // co-op hosting remain outside the device career even with bots.
+            if (offline_career_match::singleplayer(mode))
+                unsetenv("BF2_PORT_CAREER_DISABLED");
+            bf2::offlineCareer::invalidate();
+            offline_career_match::selectMenuMode(mode, bf2::offlineCareer::active());
+        }
+#endif
         ui::ISwiffHost* swiffHost = 0;
         switch (event.type)
         {
@@ -2772,6 +2798,13 @@ void BF2Engine::activateMenu(unsigned int classId)
 #if !DEDICATED
     if (quitNextFrameFlag || isDedicated())
         return;
+#if defined(__ANDROID__)
+    if ((!classId || classId == CID_MainMenuLogic) && !game)
+    {
+        unsetenv("BF2_PORT_CAREER_DISABLED");
+        bf2::offlineCareer::invalidate();
+    }
+#endif
     settings->boolSet("GSMenu", true);                      // vptr+0x54
     IMenuLogic* logic = menuLogic;
     if (menuLogic)

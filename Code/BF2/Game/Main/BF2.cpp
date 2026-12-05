@@ -895,6 +895,9 @@ static std::string androidCommandLine(int argc, char** argv)
         setenv("HOME", files, 1);
         setenv("DXVK_LOG_PATH", files, 1);
     }
+    // A new SDL invocation must not inherit a previous native-menu match scope.
+    unsetenv("BF2_PORT_OFFLINE_MATCH");
+    unsetenv("BF2_PORT_CAREER_DISABLED");
     if (!menu)
         setenv("BF2_PORT_DIRECT_START", "1", 1);
     else

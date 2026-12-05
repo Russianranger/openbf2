@@ -1223,7 +1223,7 @@ StaticMesh::~StaticMesh()
     }
 
     // The template flag controls release of each selected material's +0x14C texture.
-    if (m_template && *(static_cast<const unsigned char*>(m_template) + 0x2A4) && m_dword310)
+    if (m_template && static_cast<const StaticMeshTemplate*>(m_template)->m_isWater && m_dword310)
     {
         unsigned char* const first = *reinterpret_cast<unsigned char**>(m_dword310 + offsetof(vc71::vector_layout, first));
         if (first)
@@ -1233,8 +1233,11 @@ StaticMesh::~StaticMesh()
             for (unsigned int i = 0; i < count; ++i)
             {
                 unsigned char* const material = first + sizeof(StaticMeshMaterial) * i;
-                dx9rend::EngineTexture*& slot =
-                    *reinterpret_cast<dx9rend::EngineTexture**>(material + 332);
+                // Retail +0x14C is the parameter block's +0x120 CubeMap holder; the portable
+                // layout widens the block, so the field is reached the way the water draw does.
+                dx9rend::EngineTexture*& slot = *reinterpret_cast<dx9rend::EngineTexture**>(
+                    dx9rend::Ra::raMaterialFieldBytes(
+                        reinterpret_cast<StaticMeshMaterial*>(material)->m_parameters, 0x120));
                 if (slot)
                     dx9rend::textureReleaseRef(slot);   // nulls the slot itself
             }
@@ -1306,13 +1309,14 @@ int StaticMesh::getRef() const
 // convention, where 1 means "and free the storage".
 int StaticMesh::release()
 {
-    --m_refCount;
-    if (m_refCount == 0)
+    // Keep the result alive across the deleting destructor.
+    const int remaining = --m_refCount;
+    if (remaining == 0)
     {
         typedef void (__fastcall* DeletingDtorFn)(void* BF2_EDX_PARAM, int);
         reinterpret_cast<DeletingDtorFn>(m_vptr[0x34  / 4])(this, 1);
     }
-    return m_refCount;
+    return remaining;
 }
 
 // All four ids are already named in Core/Ids.h; see the header's identity note.

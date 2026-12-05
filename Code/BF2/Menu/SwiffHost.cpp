@@ -19,6 +19,7 @@
 #include "../Game/IGameLogic.h"
 #include "../Game/IModInfo.h"
 #include "../Game/LocalProfileManager.h"
+#include "../Game/OfflineCareer.h"
 #include "../Game/GeneralSettings.h"               // addServerToHistory -> addServerHistory (+0x138)
 #include "../Game/GameServerSettings.h"     // joinServer applies the settings before a join
 #include "../Game/MapList.h"                // joinServer clears and saves the map list; getMapListCount
@@ -49,6 +50,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <algorithm>
 
 namespace dice { namespace hfe {
 
@@ -56,6 +58,70 @@ extern BF2Engine* bf2Engine;                // Core/Globals.cpp; PE dword_986F48
 namespace io { extern IBase* controlMapManager; }   // Core/Globals.cpp; PE 0x9FFCB4
 
 namespace {
+namespace career = dice::bf2::offlineCareer;
+
+// The local catalogue uses the imported mod's actual first-tier equipment. No
+// backend request or fabricated weapon template is needed to populate BFHQ.
+class OfflineUnlockInfo : public IPlayerUnlockInfo
+{
+    int refs = 1;
+    float version = 1.0f;
+    bool ranked = true;
+public:
+    void addRef() override { ++refs; }
+    int getRef() override { return refs; }
+    int release() override { int n = --refs; if (!n) delete this; return n; }
+    void* queryInterface(unsigned int id) const override
+    { return id == IID_IBase || id == IID_IPlayerUnlockInfo ? const_cast<OfflineUnlockInfo*>(this) : nullptr; }
+    bool init() override { std::vector<Item> items; return getItems(items); }
+    bool getItems(std::vector<Item>& items) override
+    {
+        IMenuTeamManager* manager = static_cast<IMenuTeamManager*>(classManager->getSingleton(std::string("MenuTeamManager")));
+        if (!manager) return false;
+        bool found[7] = {};
+        for (int t = 0; t < manager->getTeamCount(); ++t)
+        {
+            const MenuTeam* team = manager->getTeam(t);
+            if (!team) continue;
+            for (std::size_t k = 0; k < team->kits.size() && k < 7; ++k)
+                for (const MenuEquipment& equipment : team->kits[k].equipment)
+                    if (!found[k] && equipment.unlockLevel == 1 && equipment.equipmentType == 0)
+                    {
+                        Item item;
+                        item.id = 11 * (k + 1); item.kit = k;
+                        item.name = equipment.templateName; item.description = equipment.description;
+                        items.push_back(item); found[k] = true;
+                    }
+        }
+        return true;
+    }
+    bool getItemsByKit(unsigned int kit, std::vector<Item>& items) override
+    { std::vector<Item> all; if (!getItems(all)) return false; for (const Item& item : all) if (item.kit == kit) items.push_back(item); return true; }
+    bool getItemById(unsigned int id, Item& item) override
+    { std::vector<Item> all; if (!getItems(all)) return false; for (const Item& found : all) if (found.id == id) { item = found; return true; } return false; }
+    float getVersion() override { return version; }
+    void setVersion(float value) override { version = value; }
+    bool getRanked() override { return ranked; }
+    void setRanked(bool value) override { ranked = value; }
+};
+
+bool localStats(int id, SwiffPlayerStatsRecord& out)
+{
+    career::Snapshot state;
+    if (id != career::profileId() || !career::read(state)) return false;
+    SwiffPlayerStatsRecord fresh;
+    fresh.playerId = id; fresh.nick = state.name;
+    fresh.scor = state.score; fresh.rank = state.rank;
+    fresh.kill = state.kills; fresh.deth = state.deaths;
+    fresh.jond = fresh.lbtl = "-";
+    fresh.ospm = fresh.klpm = fresh.dtpm = "-";
+    fresh.klpr = state.rounds ? formatString("%.2f", double(state.kills) / state.rounds) : "-";
+    fresh.dtpr = state.rounds ? formatString("%.2f", double(state.deaths) / state.rounds) : "-";
+    fresh.tcdr = fresh.tsql = fresh.tsqm = fresh.tlwf = "-";
+    fresh.fkit = fresh.fveh = fresh.fwea = fresh.fmap = -1;
+    out = fresh;
+    return true;
+}
 
 // The file-scope statics of the SwiffHost translation unit and its neighbours, by PE address.
 bool s_serverListsCreated = false;          // byte_9A6A20  init
@@ -370,6 +436,12 @@ IBase* SwiffHost::getDemoLibrary()
 }
 IBase* SwiffHost::getPlayerUnlockInfo()
 {
+    if (career::active())
+    {
+        (void)getMenuTeamManager();
+        static OfflineUnlockInfo* const local = new OfflineUnlockInfo;
+        return local;
+    }
     if (!m_playerUnlockInfo)
     {
         m_playerUnlockInfo = classManager->createInstance(std::string("dice.hfe.PlayerUnlockInfo"), IID_IPlayerUnlockInfo, 0);
@@ -853,6 +925,7 @@ bool SwiffHost::hostServer()
 // Performs the blocking GameSpy availability check.
 bool SwiffHost::isGameSpyAvailable()
 {
+    if (career::active()) return false;
     GSIStartAvailableCheck("battlefield2");
     GSIACResult result;
     for (result = GSIAvailableCheckThink(); result == GSIACWaiting; result = GSIAvailableCheckThink())
@@ -973,6 +1046,7 @@ std::string SwiffHost::getGameMode()                          { return m_gameMod
 void SwiffHost::setGameMode(const std::string& mode)          { m_gameMode = mode; }
 bool SwiffHost::playNow()
 {
+    if (career::active()) return false;
     SWIFF_HOST_FRONTIER("playNow", "PE 0x497E90, 718 B: the playNow ServerBrowser list and its 580-byte rows are unrecovered");
 }
 // Clears previous round results. [CHOSEN, not recovered] Returns zero; existing callers ignore the result.
@@ -1099,6 +1173,11 @@ std::string SwiffHost::favouriteTime(IPlayerStats* stats, int favourite, int key
 // Fetches player statistics into the host cache.
 bool SwiffHost::fetchPlayerStats(int playerId)
 {
+    if (career::active())
+    {
+        SwiffPlayerStatsRecord record;
+        return localStats(playerId, record);
+    }
     if (!playerId)
         return true;
     int cached = -1;
@@ -1247,6 +1326,7 @@ bool SwiffHost::fetchPlayerStats(int playerId)
 // Returns false if no usable record is available. A zero playerId returns true without writing out.
 bool SwiffHost::getPlayerStatsRecord(int playerId, SwiffPlayerStatsRecord& out)
 {
+    if (career::active()) return localStats(playerId, out);
     if (!playerId)
         return true;
     for (std::size_t i = 0; i < m_playerStatsRecords.size(); i++)
@@ -1293,11 +1373,16 @@ int SwiffHost::getRankB(int id)
 }
 int SwiffHost::getRankC(int id)
 {
+    if (career::active()) return id < 7 ? id + 1 : 9;
     loadRanks();
     std::map<int, SwiffRankRecord>::iterator it = m_ranks.find(id);
     return it == m_ranks.end() ? 0 : it->second.c;
 }
-int SwiffHost::getRankCount()                                  { return static_cast<int>(m_ranks.size()); }
+int SwiffHost::getRankCount()
+{
+    if (career::active()) loadRanks();
+    return static_cast<int>(m_ranks.size());
+}
 void SwiffHost::addRank(int id, int a, int b, int c, const std::string& name)
 {
     loadRanks();
@@ -1311,6 +1396,8 @@ bool SwiffHost::loadRanks()
 {
     if (!s_ranksLoaded)
     {
+        // addRank calls loadRanks again while the console script executes.
+        if (career::active()) s_ranksLoaded = true;
         runMenuScript("menu/external/flashmenu/ranks.con");
         s_ranksLoaded = true;
     }
@@ -1321,6 +1408,20 @@ bool SwiffHost::loadRanks()
 // the cached record when it is this player's and under an hour old, else a fetch.
 bool SwiffHost::getUnlocks(int playerId, IPlayerUnlocks::UnlockCache* out)
 {
+    if (career::active())
+    {
+        career::Snapshot state;
+        if (!out || playerId != career::profileId() || !career::read(state)) return false;
+        *out = IPlayerUnlocks::UnlockCache{};
+        out->field0 = static_cast<int>(std::time(nullptr)); out->field4 = playerId;
+        out->available = state.credits; out->selected = state.unlocks.size();
+        std::vector<IPlayerUnlockInfo::Item> items;
+        static_cast<IPlayerUnlockInfo*>(getPlayerUnlockInfo())->getItems(items);
+        for (const IPlayerUnlockInfo::Item& item : items)
+            out->items.push_back({static_cast<int>(item.id),
+                std::find(state.unlocks.begin(), state.unlocks.end(), item.id) != state.unlocks.end() ? 1 : 0});
+        return true;
+    }
     time_t now;
     time(&now);
     if ((m_unlockRecord.field4 == playerId && difftime(now, static_cast<time_t>(m_unlockRecord.field0)) < 3600.0)
@@ -1338,6 +1439,7 @@ bool SwiffHost::getUnlocks(int playerId, IPlayerUnlocks::UnlockCache* out)
 // PlayerUnlocks fills the record; on success the id and the time are stamped.
 bool SwiffHost::fetchUnlocks(int playerId)
 {
+    if (career::active()) return getUnlocks(playerId, &m_unlockRecord);
     IBase* unlocks = getPlayerUnlocks();
     const bool result = static_cast<IPlayerUnlocks*>(unlocks)->getUnlocks(playerId, m_unlockRecord);
     if (result)
@@ -1443,6 +1545,8 @@ double SwiffHost::leaderboardFloat(int row, const std::string& key)
 // Fetches a leaderboard group into the host cache.
 bool SwiffHost::fetchLeaderboard(int playerId, int request, int position)
 {
+    // An offline career has no global or other-player leaderboard.
+    if (career::active()) return false;
     ILeaderBoard* const board = static_cast<ILeaderBoard*>(getLeaderBoard());      // +0x40
     SwiffLeaderboardCache* playerCache = 0;
     if (playerId)
@@ -1714,9 +1818,10 @@ void SwiffHost::setPendingRecord(int code, const std::string& text)
     m_pendingCode = code;
     m_pendingText = text;
 }
-int  SwiffHost::getSelectedPlayerId()                         { return m_selectedPlayerId; }
+int  SwiffHost::getSelectedPlayerId()                         { return career::active() ? career::profileId() : m_selectedPlayerId; }
 void SwiffHost::setSelectedPlayerId(int id)
 {
+    if (career::active()) { career::invalidate(); id = career::profileId(); }
     // PE494410..494486: the id is stored before either arm. Logout's zero-id
     // path only clears the name; a nonzero id then constructs the stats record.
     m_selectedPlayerId = id;
@@ -1730,11 +1835,32 @@ void SwiffHost::setSelectedPlayerId(int id)
     (void) getPlayerStatsRecord(id, record);
     m_selectedPlayerName = record.nick;
 }
-std::string SwiffHost::getSelectedPlayerName()                { return m_selectedPlayerName; }
+std::string SwiffHost::getSelectedPlayerName()
+{
+    if (career::active()) { career::Snapshot state; return career::read(state) ? state.name : std::string(); }
+    return m_selectedPlayerName;
+}
 // Copies cached awards to out, refreshing entries older than one hour.
 // Returns false for a failed uncached fetch; a failed refresh still returns true with the emptied cached list.
 bool SwiffHost::getCachedAwards(int profileId, IPlayerAwards::AwardList* out)
 {
+    if (career::active())
+    {
+        career::Snapshot state;
+        if (!out || profileId != career::profileId() || !career::read(state)) return false;
+        IPlayerAwards* catalogue = static_cast<IPlayerAwards*>(getPlayerAwards());
+        *out = IPlayerAwards::AwardList{};
+        out->timestamp = std::time(nullptr); out->profileId = profileId;
+        for (const career::Award& earned : state.awards)
+        {
+            IPlayerAwards::Award award{};
+            award.id = earned.id; award.level = earned.level;
+            award.when = award.first = earned.earnedAt;
+            catalogue->getAwardInfoEx(award);
+            out->awards.push_back(award);
+        }
+        return true;
+    }
     time_t now;
     time(&now);
     for (unsigned int i = 0; i < m_awardCache.size(); ++i)
@@ -1991,6 +2117,13 @@ bool SwiffHost::getFlagE81()                                  { return m_flagE81
 // 0x494550 (294 B): an hour-old cached row is answered, a stale one dropped, then PlayerRankInfo.
 bool SwiffHost::getRankInfo(int id, IPlayerRankInfo::RankInfo* out)
 {
+    if (career::active())
+    {
+        career::Snapshot state;
+        if (!out || id != career::profileId() || !career::read(state)) return false;
+        *out = {static_cast<int>(std::time(nullptr)), id, state.rank, 0, 0};
+        return true;
+    }
     if (!id)
         return false;
     IBase* info = getPlayerRankInfo();
@@ -2021,6 +2154,7 @@ bool SwiffHost::getRankInfo(int id, IPlayerRankInfo::RankInfo* out)
 // 0x491940 (176 B): PlayerRankInfo clears it, the stats cache is reset, the cached row dropped.
 bool SwiffHost::clearRankNotification(int id)
 {
+    if (career::active()) { resetStatsCache(); return id == career::profileId(); }
     if (!id)
         return false;
     IBase* info = getPlayerRankInfo();
@@ -2082,6 +2216,16 @@ void SwiffHost::setFlagEC4(bool value)                        { m_flagEC4 = valu
 // An unknown rank inserts an empty threshold row; the top rank uses a further 1000 points.
 float SwiffHost::getRankProgress()
 {
+    if (career::active())
+    {
+        career::Snapshot state;
+        if (!career::read(state)) return 0.0f;
+        static const int points[] = {0, 150, 500, 800, 2500, 5000, 8000, 20000, 50000};
+        unsigned index = 0;
+        while (index < 8 && state.score >= points[index + 1]) ++index;
+        if (index == 8) return 1.0f;
+        return std::max(0.0f, float(state.score - points[index]) / float(points[index + 1] - points[index]));
+    }
     SwiffPlayerStatsRecord record;
     if (!getPlayerStatsRecord(m_selectedPlayerId, record))
         return 1.0f;
@@ -2123,6 +2267,7 @@ void SwiffHost::setStringED8(const std::string& value)        { m_stringED8 = va
 // Retains global leaderboard metadata, including timestamps and positions.
 void SwiffHost::resetStatsCache()
 {
+    career::invalidate();
     std::vector<SwiffPlayerStatsRecord>().swap(m_playerStatsRecords);
     m_unlockRecord.field4 = 0;
     std::vector<SwiffLeaderboardScoreRow>().swap(m_leaderboard.overall.rows);

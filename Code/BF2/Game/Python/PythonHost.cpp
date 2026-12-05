@@ -22,8 +22,14 @@
 #include "../Persistence/PlayerUnlocks.h"
 #include "../Persistence/PlayerStats.h"
 #include "../Persistence/PlayerAwards.h"
+#include "../OfflineCareer.h"
+#include "../OfflineCareerMatch.h"
 #include "../EndOfRoundInfo.h"             // gl_sendEndOfRoundData data-block serializer
 #include "../GameServer/GameServer.h"      // gl_sendEndOfRoundData broadcast
+#if !DEDICATED
+#include "../../Core/ClassManager.h"
+#include "../../Menu/ISwiffHost.h"
+#endif
 #include "../GameLogic/ScoreSystem/ScoreManager.h"
 #include "../Persistence/IStatsManager.h" // GameSpy snapshot/new/end wrappers
 #include "../Persistence/IPlayerStats.h"  // pers_getStatsKeyVal current-object view
@@ -59,6 +65,9 @@
 namespace dice {
 namespace hfe {
 
+#if !DEDICATED
+extern ClassManager* classManager;
+#endif
 extern IBase* squadManager;                  // ds:0x8ACBFA4 - Core/Globals.cpp
 namespace world {
 extern IBase* scoreManager;                  // ds:0x8AD1740 - Core/Globals.cpp
@@ -1560,6 +1569,63 @@ PyObject* pers_plrAwardMedal(PyObject*, PyObject* args)
     return Py_None;
 }
 
+PyObject* offline_careerState(PyObject*, PyObject*)
+{
+    bf2::offlineCareer::Snapshot snapshot;
+    bf2::offlineCareer::invalidate();
+    if (!offline_career_match::enabled() || !gameLogic || !gameLogic->isServer()
+        || !bf2::offlineCareer::read(snapshot))
+    {
+        Py_INCREF(Py_None);
+        return Py_None;
+    }
+    PyObject* awards = PyList_New(static_cast<int>(snapshot.awards.size()));
+    if (!awards) return 0;
+    for (unsigned i = 0; i < snapshot.awards.size(); ++i)
+    {
+        PyObject* row = Py_BuildValue("(ii)", snapshot.awards[i].id, snapshot.awards[i].level);
+        if (!row) { Py_DECREF(awards); return 0; }
+        PyList_SetItem(awards, i, row);
+    }
+    PyObject* result = Py_BuildValue("(iiO)", snapshot.score, snapshot.rank, awards);
+    Py_DECREF(awards);
+    return result;
+}
+
+// A separate local-only entry point deliberately leaves the recovered online
+// pers_plrSetUnlocks semantics intact. Entitlements come from the private ledger,
+// never from a caller-supplied list or a profile ID that a LAN peer can copy.
+PyObject* offline_applyCareer(PyObject*, PyObject* args)
+{
+    int playerId = -1;
+    if (py_arg<int>(args, 0, playerId)) return 0;
+    if (!offline_career_match::enabled() || !gameLogic || !gameLogic->isServer()
+        || !world::playerManager)
+        return PyInt_FromLong(0);
+    world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
+    if (!player || player->getId() != playerId || player->getIsAIPlayer()
+        || player->getIsRemote() || (player->getTeam() != 1 && player->getTeam() != 2))
+        return PyInt_FromLong(0);
+    bf2::offlineCareer::Snapshot snapshot;
+    if (!bf2::offlineCareer::read(snapshot)) return PyInt_FromLong(0);
+    std::map<int, int> tiers[2];
+    for (int kit = 0; kit < 7; ++kit) tiers[0][kit] = tiers[1][kit] = 0;
+    for (unsigned i = 0; i < snapshot.unlocks.size(); ++i)
+        if (bf2::offlineCareer::isBaseUnlock(snapshot.unlocks[i]))
+            tiers[0][snapshot.unlocks[i] / 11 - 1] = tiers[1][snapshot.unlocks[i] / 11 - 1] = 1;
+    // Local listen servers share the player object; explicitly refresh their HUD
+    // because UnlockEvent's constructor does not dispatch executeClient locally.
+    std::map<int, int>* previous = player->getUnlocks();
+    if (previous[0] != tiers[0] || previous[1] != tiers[1])
+    {
+        static_cast<ServerGameLogic*>(gameLogic)->setUnlocks(player, tiers);
+        if (eventManager) eventManager->postEvent(ECHud, 31, 0, 0.0f);
+    }
+    if (player->getScoreData() && player->getScoreData()->m_rank != snapshot.rank)
+        player->getScoreData()->setRank(snapshot.rank, player);
+    return PyInt_FromLong(1);
+}
+
 // pers_plrSetUnlocks - ELF 0x81591B0 (924 B), PE 0x532ED0 (508 B). Two shipped defects are
 // preserved: both source-list extractions use tuple slot 1 (slot 2 is ignored), and list integers
 // are type-checked/read but the maps store zero rather than the values read. The stock script passes
@@ -1637,6 +1703,16 @@ PyObject* gl_sendEndOfRoundData(PyObject*, PyObject* args)
     const unsigned int size = endOfRound.getNetBufferSize();
     const void* const buffer = endOfRound.getNetBuffer();
     static_cast<GameServer*>(game)->sendDataBlockToAll(8, buffer, size, true);
+
+#if !DEDICATED
+    // BF2.exe 0x590FB4..0x590FFD: deliver the same data locally after the broadcast.
+    if (!isDedicated())
+    {
+        ui::ISwiffHost* const host = static_cast<ui::ISwiffHost*>(
+            classManager->getSingleton(std::string("SwiffHost")));
+        host->setEndOfRoundInfo(data, static_cast<float>(serverSettings->m_endOfRoundDelay));
+    }
+#endif
 
     Py_INCREF(Py_None);
     return Py_None;
@@ -2042,6 +2118,8 @@ PyMethodDef method_table[] =
     { "sh_setEnableCommander",       sh_setEnableCommander,              METH_VARARGS, 0 },
     { "pers_plrAwardMedal",          pers_plrAwardMedal,                 METH_VARARGS, 0 },
     { "pers_plrSetUnlocks",          pers_plrSetUnlocks,                 METH_VARARGS, 0 },
+    { "offline_careerState",        offline_careerState,               METH_VARARGS, 0 },
+    { "offline_applyCareer",        offline_applyCareer,               METH_VARARGS, 0 },
     { "pers_plrRequestUnlocks",      pers_plrRequestUnlocks,             METH_VARARGS, 0 },
     { "pers_plrRequestStats",        pers_plrRequestStats,               METH_VARARGS, 0 },
     { "pers_plrRequestAwards",       pers_plrRequestAwards,              METH_VARARGS, 0 },

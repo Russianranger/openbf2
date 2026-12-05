@@ -165,6 +165,24 @@ public final class GameActivity extends SDLActivity {
         }
     }
 
+    // Called by the native BFHQ and local listen server through SDL's current Activity.
+    public boolean offlineCareerActive() {
+        return !endingSession && getIntent().getBooleanExtra("offlineCareer", false);
+    }
+
+    public String offlineCareerPlayerName() {
+        String name = getIntent().getStringExtra("careerName");
+        return offlineCareerActive() && name != null ? name : "";
+    }
+
+    public int[] offlineCareerSnapshot() {
+        return offlineCareerActive() ? OfflineCareer.snapshot(this) : null;
+    }
+
+    public boolean offlineCareerSelectUnlock(int item) {
+        return offlineCareerActive() && OfflineCareer.selectUnlock(this, item);
+    }
+
     @Override protected String[] getArguments() {
         String[] args = getIntent().getStringArrayExtra("args");
         return args == null ? new String[0] : GameKey.append(this, args);

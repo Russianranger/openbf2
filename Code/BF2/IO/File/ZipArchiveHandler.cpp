@@ -21,13 +21,13 @@ int ZipArchiveHandler::getRef()
 
 int ZipArchiveHandler::release()
 {
-    const bool last = (m_refCount == 1);
-    --m_refCount;
+    // The final release returns the saved count after freeing this object.
+    const int remaining = --m_refCount;
 
-    if (last)
+    if (remaining == 0)
         ::operator delete(this);        // no destructor exists - see above
 
-    return m_refCount;
+    return remaining;
 }
 
 void* ZipArchiveHandler::queryInterface(unsigned int iid) const

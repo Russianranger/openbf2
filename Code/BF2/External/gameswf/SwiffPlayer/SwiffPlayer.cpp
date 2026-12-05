@@ -17,6 +17,7 @@
 #include "../../../Menu/IServerBrowser.h"  // stopBrowser's list handle (+0x30 stopUpdate)
 #include "../../../Game/LocalProfileManager.h"
 #include "../../../Game/ProfileManager.h"
+#include "../../../Game/OfflineCareer.h"
 #include "../../../Game/GlobalSettings.h"   // IGlobalSettings::getNamePrefix, the +0x28 clan tag
 #include "../../../Game/IModInfo.h"        // native: the typed mod/map records getListEntries("installedMaps") walks
 #include "../../../Game/GeneralSettings.h"  // native: GeneralSettings::getUseBots, the retail +0xA8 slot
@@ -44,6 +45,7 @@
 #include <time.h>          // time(): the stamp the host records carry
 #include <stdlib.h>         // getenv (the AS-diagnostic gate)
 #include <vector>
+#include <algorithm>
 
 // [PLATFORM] Flash text is UTF-16 and the engine's wide strings are wchar_t: the same width on Win32,
 // four bytes on the portable hosts, where each string is narrowed for the length of the call.
@@ -79,6 +81,7 @@ extern IClassManager* classManager;
 extern IBase*         fileManager;
 
 namespace ui {
+namespace career = dice::bf2::offlineCareer;
 
 
 // The internal object layout remains fixed while the rebuilt client and gameswf share it.
@@ -499,10 +502,17 @@ void as_general_getHostVersion(const gameswf::fn_call& fn)
 void as_profile_getLoginStatus(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_getLoginStatus");
+    // BFHQ's stock movie requires status 2; this presentation-only identity
+    // does not connect ProfileManager or provide any network credentials.
     (void)g_swiffPlayerInstance->getSwiffHost();
 
     IBase* local  = classManager->getSingleton(renddx9abi::HostString("LocalProfileManager"));
     IBase* online = classManager->getSingleton(renddx9abi::HostString("ProfileManager"));
+
+    // Preserve first-run profile creation/login. An armed Activity alone is not
+    // a selected local soldier (startMission requires the real local profile).
+    if (career::active() && local && static_cast<ILocalProfileManager*>(local)->getCurrentProfile())
+    { fn.result->set_double(2.0); return; }
 
     const bool loggedIn = static_cast<IProfileManager*>(online)->isLoggedIn();
     double status = 2.0;
@@ -2155,6 +2165,45 @@ void as_general_getListEntries(const gameswf::fn_call& fn)
     const int end   = (count == -1) ? start + 99999 : start + count;
 
     ListResult r;
+    if (career::active() && tok[0] == "uweapons")
+    {
+        // Stock 1.50 Sprite419 reads row.id as the imported weapon template and
+        // row.wid as the numeric purchase ID. Only unowned base-game choices.
+        r.begin();
+        career::Snapshot state;
+        int total = 0;
+        if (career::read(state))
+        {
+            std::vector<IPlayerUnlockInfo::Item> items;
+            static_cast<IPlayerUnlockInfo*>(h->getPlayerUnlockInfo())->getItems(items);
+            IMenuTeamManager* teams = static_cast<IMenuTeamManager*>(h->getMenuTeamManager());
+            for (const IPlayerUnlockInfo::Item& item : items)
+            {
+                if (std::find(state.unlocks.begin(), state.unlocks.end(), item.id) != state.unlocks.end()) continue;
+                if (total >= start && total < end)
+                {
+                    r.beginRowStr(item.name.c_str()); r.setInt("wid", item.id);
+                    MenuEquipment* equipment = teams ? teams->findEquipment(item.name) : nullptr;
+                    HostWide label;
+                    hostLocalise(h, equipment ? equipment->displayName.c_str() : item.name.c_str(), label);
+                    if (label.empty()) r.pushNarrow(item.name.c_str());
+                    else r.pushWide(label.c_str(), label.size());
+                }
+                ++total;
+            }
+        }
+        r.setTotalCount(total);
+        fn.result->set_as_object_interface(r.arr.get_ptr());
+        return;
+    }
+    if (career::active() && tok[0] == "ranklist")
+    {
+        // Old local receipts do not record which promotion funded a purchase.
+        // Ownership is shown in the kit page; do not invent rank-by-rank history.
+        r.begin(); r.setTotalCount(0);
+        fn.result->set_as_object_interface(r.arr.get_ptr());
+        return;
+    }
     if (tok[0] == "localProfiles")
     {
         IBase* lpm = classManager ? classManager->getSingleton(renddx9abi::HostString("LocalProfileManager")) : 0;
@@ -3239,6 +3288,16 @@ void as_logic_setStorageString(const gameswf::fn_call& fn)
     ISwiffHost* h = g_swiffPlayerInstance->getSwiffHost();
     renddx9abi::HostString a(fn.arg(0).to_string());
     renddx9abi::HostString b(fn.arg(1).to_string());
+#if defined(__ANDROID__)
+    if (career::active() && a == "loginStatus" && b == "1")
+    {
+        // gotoPage("offlineLogin") also writes the movie's cached gate. Keep
+        // that presentation gate in sync without making ProfileManager online.
+        b = "2";
+        gameswf::movie* root = openbf2::singleplayerMenuRoot(fn);
+        if (root) root->set_member("loginStatus", gameswf::as_value(2));
+    }
+#endif
     h->setStorageString(a, b);
 #if defined(__ANDROID__)
     // Stock first-run Singleplayer sets noobieSP before creating its offline profile.
@@ -3805,6 +3864,7 @@ void as_multiplay_setConnectToIpHost(const gameswf::fn_call& fn)
 // their host queries on it); absent singleton -> 0, as the shipped bodies' null check leaves it.
 static int hostPlayerId()
 {
+    if (career::active()) return career::profileId();
     IBase* pm = classManager ? classManager->getSingleton(renddx9abi::HostString("ProfileManager")) : 0;
     int pid = 0;
     if (pm) (void) static_cast<IProfileManager*>(pm)->getProfileId(pid);   // +0x30 getProfileId(int&)
@@ -4047,6 +4107,15 @@ static bool hostFillStatsRecord(void* h, int id, PlayerStatsRecord& rec)
 void as_profile_getCurrentRankId(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_getCurrentRankId");
+    // [CHOSEN, not recovered] Local Android statistics are typed data. The
+    // retained VC7.1 image below contains 32-bit string/vector offsets and must
+    // never be constructed for this path on a 64-bit host.
+    if (career::active())
+    {
+        career::Snapshot state;
+        fn.result->set_double(career::read(state) ? state.rank : 0);
+        return;
+    }
     void* h = asHost();
     double v = 0.0;
     if (h)
@@ -4252,6 +4321,12 @@ void as_messagehandler_getPunkBusterMessage(const gameswf::fn_call& fn)
 void as_profile_getActivePlayer(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_getActivePlayer");
+    if (career::active())
+    {
+        career::Snapshot state;
+        fn.result->set_tu_string(tu_string(career::read(state) ? state.name.c_str() : ""));
+        return;
+    }
     (void) asHost();
     IBase* pm  = classManager->getSingleton(renddx9abi::HostString("ProfileManager"));
     IBase* lpm = classManager->getSingleton(renddx9abi::HostString("LocalProfileManager"));
@@ -4291,6 +4366,12 @@ void as_profile_getStatPlayerName(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_getStatPlayerName");
     void* h = asHost();
+    if (career::active())
+    {
+        career::Snapshot state;
+        fn.result->set_tu_string(tu_string(career::read(state) ? state.name.c_str() : ""));
+        return;
+    }
     IBase* pm = classManager ? classManager->getSingleton(renddx9abi::HostString("ProfileManager")) : 0;
     if (pm && pmIsLoggedIn(pm))
     {
@@ -4312,6 +4393,11 @@ void as_profile_setStatPlayer(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_setStatPlayer");
     void* h = asHost();
+    if (career::active())
+    {
+        if (h) static_cast<ISwiffHost*>(h)->setSelectedPlayerId(career::profileId());
+        return;
+    }
     IBase* pm = classManager ? classManager->getSingleton(renddx9abi::HostString("ProfileManager")) : 0;
     if (!h) return;
     if (pm && pmIsLoggedIn(pm))
@@ -4333,6 +4419,13 @@ void as_profile_setStatPlayer(const gameswf::fn_call& fn)
 void as_profile_setActivePlayer(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_setActivePlayer");
+    if (career::active())
+    {
+        career::Snapshot state;
+        const bool same = fn.nargs >= 1 && career::read(state) && state.name == fn.arg(0).to_string();
+        fn.result->set_bool(same);
+        return;
+    }
     void* h = asHost();
     IBase* pm = classManager ? classManager->getSingleton(renddx9abi::HostString("ProfileManager")) : 0;
     bool result = false;
@@ -4384,6 +4477,11 @@ void as_profile_getNumRanks(const gameswf::fn_call& fn)
 void as_profile_isMyProfile(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_isMyProfile");
+    if (career::active())
+    {
+        fn.result->set_bool(fn.nargs >= 1 && static_cast<int>(fn.arg(0).to_number()) == career::profileId());
+        return;
+    }
     void* h = asHost();
     IBase* pm = classManager ? classManager->getSingleton(renddx9abi::HostString("ProfileManager")) : 0;
     bool result = false;
@@ -4601,6 +4699,11 @@ static bool hostMapStrings(void* h, int mapId, vc71::string& key, vc71::string& 
 void as_playerstats_getFavouriteName(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_getFavouriteName");
+    if (career::active())
+    {
+        fn.result->set_as_object_interface(gameswf::create_dice_string_object(swiffUtf16(L" "), 1));
+        return;
+    }
     void* h = asHost();
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     if (!fetchPlayerStats(h, *rec)) { fn.result->set_double(0.0); delete rec; return; }
@@ -4635,6 +4738,12 @@ void as_playerstats_getFavouriteName(const gameswf::fn_call& fn)
 void as_playerstats_getFavouriteId(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_getFavouriteId");
+    if (career::active())
+    {
+        const int kind = fn.nargs >= 1 ? (int) fn.arg(0).to_number() : -1;
+        fn.result->set_tu_string(tu_string(kind >= 0 && kind < 3 ? "-1" : ""));
+        return;
+    }
     void* h = asHost();
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     if (!fetchPlayerStats(h, *rec)) { fn.result->set_double(0.0); delete rec; return; }
@@ -4659,6 +4768,7 @@ void as_playerstats_getFavouriteId(const gameswf::fn_call& fn)
 void as_playerstats_getFavouriteTime(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_getFavouriteTime");
+    if (career::active()) { fn.result->set_tu_string(tu_string("-")); return; }
     void* h = asHost();
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     if (!fetchPlayerStats(h, *rec)) { fn.result->set_double(0.0); delete rec; return; }
@@ -4785,6 +4895,40 @@ static void listPlayerStats(const gameswf::fn_call& fn, ListResult& r, ListHost 
     const BusyHost busy = busyOpen();
     r.begin();
     const int which = ::atoi(word1);
+    if (career::active())
+    {
+        // Do this before allocating/converting the 32-bit retail stats image:
+        // its overlapping string slots corrupt memory on the ARM64 client.
+        career::Snapshot state;
+        const bool haveState = career::read(state);
+        StatsTable labels = { r, h, 0 };
+        int total = 0;
+        // Historical receipts only track these fields. Keep untracked BFHQ
+        // tables empty rather than publishing invented zero-valued history.
+        if (haveState && (which == 0 || which == 3 || which == 4 || which == 17))
+        {
+            labels.label(0, "BFHQ_globalscore"); r.pushInt(state.score);
+            r.beginRow(0); r.pushNarrow("Completed rounds"); r.pushInt(state.rounds);
+            total = 2;
+        }
+        else if (haveState && which == 2)
+        {
+            labels.label(0, "BFHQ_kills"); r.pushInt(state.kills);
+            labels.label(0, "BFHQ_deaths"); r.pushInt(state.deaths);
+            char value[64];
+            labels.label(0, "BFHQ_killsperround");
+            ::snprintf(value, sizeof(value), "%.2f", state.rounds > 0 ? double(state.kills) / state.rounds : 0.0);
+            r.pushNarrow(value);
+            labels.label(0, "BFHQ_deathsperround");
+            ::snprintf(value, sizeof(value), "%.2f", state.rounds > 0 ? double(state.deaths) / state.rounds : 0.0);
+            r.pushNarrow(value);
+            total = 4;
+        }
+        r.setTotalCount(total);
+        fn.result->set_as_object_interface(r.arr.get_ptr());
+        busyClose(busy);
+        return;
+    }
     const int playerId = hostSelectedPlayerId(h);
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     (void) hostFillStatsRecord(h, playerId, *rec);
@@ -4992,6 +5136,19 @@ static void listPlayerStats(const gameswf::fn_call& fn, ListResult& r, ListHost 
 static void listProfileSelection(const gameswf::fn_call& fn, ListResult& r, ListHost h, int start, int end)
 {
     r.begin();
+    if (career::active())
+    {
+        career::Snapshot state;
+        bool loaded = career::read(state);
+        if (loaded && start <= 0 && end > 0)
+        {
+            r.beginRow(career::profileId()); r.pushNarrow(state.name.c_str());
+            r.setString("nick", state.name.c_str()); r.setInt("selected", 1);
+        }
+        r.setTotalCount(loaded ? 1 : 0);
+        fn.result->set_as_object_interface(r.arr.get_ptr());
+        return;
+    }
     IBase* pmBase = classManager->getSingleton(renddx9abi::HostString("ProfileManager"));
     if (!pmBase)
     {
@@ -5221,6 +5378,7 @@ static void listUnlockEquipment(const gameswf::fn_call& fn, ListResult& r, ListH
         EquipmentRef e = equipmentAt(kit, k);
         if (!e || equipmentUnlockLevel(e) <= 0)
             continue;
+        if (career::active() && equipmentUnlockLevel(e) != 1) continue;
         if (k >= (unsigned int) start && k < (unsigned int) end)
         {
             vc71::string key;
@@ -5346,6 +5504,16 @@ void as_playerstats_unlock(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_unlock");
     void* h = asHost();
+    if (career::active())
+    {
+        const int id = fn.nargs >= 1 ? static_cast<int>(fn.arg(0).to_number()) : 0;
+        IPlayerUnlockInfo::Item item;
+        IPlayerUnlockInfo* info = h ? static_cast<IPlayerUnlockInfo*>(static_cast<ISwiffHost*>(h)->getPlayerUnlockInfo()) : nullptr;
+        const bool result = info && info->getItemById(id, item) && career::selectUnlock(id);
+        if (h) static_cast<ISwiffHost*>(h)->resetStatsCache();
+        fn.result->set_bool(result);
+        return;
+    }
     const int unlockId = (int) fn.arg(0).to_number();
     const int pid = hostPlayerId();
     IBase* unlocks = static_cast<ISwiffHost*>(h)->getPlayerUnlocks();
@@ -6967,6 +7135,7 @@ void as_multiplay_startBrowse(const gameswf::fn_call& fn)
     IServerBrowser* list;
     {
         const std::string kind = h->getServerListKind();       // +0x134
+        if (career::active() && kind != "lan") return;
         list = h->getServerList(kind);                         // +0x7C
         (void) list->startUpdate(true);                        // +0x28, the Boolean discarded
     }                                                          // the shipped body destroys it here
@@ -7082,6 +7251,7 @@ void as_multiplay_getSponsorLogoUrl(const gameswf::fn_call& fn)
 void as_multiplay_downloadServerLogo(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_multiplay_downloadServerLogo");
+    if (career::active()) { fn.result->set_bool(false); return; }
     ISwiffHost* h = g_swiffPlayerInstance->getSwiffHost();
     BusyHost busy = busyOpen();
     {
@@ -7219,6 +7389,17 @@ void as_profile_getCurrentRankString(const gameswf::fn_call& fn)
     SWF_AS_TRACE("as_profile_getCurrentRankString");
     void* h = asHost();
     if (!h) { fn.result->set_as_object_interface(gameswf::create_dice_string_object(0, 0)); return; }
+    if (career::active())
+    {
+        career::Snapshot state;
+        (void) career::read(state);
+        vc71::string key;
+        hostRankKey(h, state.rank, key);
+        vc71::wstring text;
+        hostLocaliseKey(h, key, text);
+        fn.result->set_as_object_interface(gameswf::create_dice_string_object(swiffUtf16(text.c_str()), (int) text.size()));
+        return;
+    }
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     (void) fetchPlayerStats(h, *rec);
     const int rankId = *reinterpret_cast<const int*>(rec->bytes + 160);
@@ -8205,6 +8386,7 @@ namespace {
 // including category 4, emit no rows. Requires the local profile.
 static int buildLeaderboardRows(const HostLeaderboard& cache, ListResult& r)
 {
+    if (career::active()) return 0;
     void* h = g_swiffPlayerInstance->getSwiffHost();
     IBase* pm = classManager->getSingleton(renddx9abi::HostString("ProfileManager"));
     const int myId = static_cast<IProfileManager*>(pm)->getCurrentProfile()->profileId;             // +0x2C, +0x48
@@ -8492,6 +8674,17 @@ void as_profile_getNextRankString(const gameswf::fn_call& fn)
     SWF_AS_TRACE("as_profile_getNextRankString");
     void* h = asHost();
     if (!h) { fn.result->set_as_object_interface(gameswf::create_dice_string_object(0, 0)); return; }
+    if (career::active())
+    {
+        career::Snapshot state;
+        (void) career::read(state);
+        vc71::string key;
+        hostRankKey(h, hostNextRank(h, state.rank), key);
+        vc71::wstring text;
+        hostLocaliseKey(h, key, text);
+        fn.result->set_as_object_interface(gameswf::create_dice_string_object(swiffUtf16(text.c_str()), (int) text.size()));
+        return;
+    }
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     (void) fetchPlayerStats(h, *rec);
     const int rankId = *reinterpret_cast<const int*>(rec->bytes + 160);
@@ -8509,6 +8702,7 @@ void as_profile_getNextRankString(const gameswf::fn_call& fn)
 void as_playerstats_getKitAccuracy(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_getKitAccuracy");
+    if (career::active()) { fn.result->set_double(0.0); return; }
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     const bool ok = fetchPlayerStats(asHost(), *rec);
     const double v = ok ? (double) *reinterpret_cast<const int*>(rec->bytes + 2220) : 0.0;
@@ -8521,6 +8715,7 @@ void as_playerstats_getKitAccuracy(const gameswf::fn_call& fn)
 // could not be fetched. string.
 static void statsNameAt(const gameswf::fn_call& fn, int offset)
 {
+    if (career::active()) { fn.result->set_tu_string(tu_string("-")); return; }
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     vc71::string out("-");
     if (fetchPlayerStats(asHost(), *rec))
@@ -8538,6 +8733,7 @@ void as_playerstats_getVictimName(const gameswf::fn_call& fn)   { SWF_AS_TRACE("
 // (+524 / +488) as a number; a single-space name or an unfetched record answers -1.
 static void statsRankIdAt(const gameswf::fn_call& fn, int nameOffset, int idOffset)
 {
+    if (career::active()) { fn.result->set_double(-1.0); return; }
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     double v = -1.0;
     if (fetchPlayerStats(asHost(), *rec))

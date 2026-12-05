@@ -86,6 +86,12 @@ bool parseMenuKit(const std::string& file, MenuKit& kit)
                 name.find("_nvg", 0, 4) == std::string::npos)
             {
                 MenuEquipment equipment;
+#if defined(__ANDROID__)
+                // [CHOSEN, not recovered] Optional imported Weapon.desc may be
+                // absent. Unknown equipment is not a sellable BFHQ weapon.
+                equipment.equipmentType = -1;
+                equipment.stat70 = equipment.stat74 = equipment.stat78 = 0;
+#endif
                 equipment.itemIndex = 0;
                 equipment.unlockLevel = 0;
                 equipment.tweakFile = name + ".tweak";

@@ -652,11 +652,14 @@ public final class LauncherActivity extends Activity {
                     break;
                 default:
                     args = GameLaunchPlan.forMenu(mod.getPath(), libs.getPath(), width, height, name, driver);
+                    OfflineCareer.prepare(this, mod);
             }
-            if (mode != Mode.COOP) OfflineCareer.disarm(this);
+            if (mode == Mode.HOST || mode == Mode.LAN) OfflineCareer.disarm(this);
             prefs.edit().putString("player", name).putString("map", map).putString("endpoint", host)
                   .putBoolean("turnip", turnip.isChecked()).putBoolean("touch", touch.isChecked()).apply();
             Intent i = new Intent(this, GameActivity.class);
+            i.putExtra("offlineCareer", mode == Mode.MENU || (mode == Mode.COOP && layout.botsSupported));
+            i.putExtra("careerName", name);
             i.putExtra("args", args); i.putExtra("gameWidth", width); i.putExtra("gameHeight", height);
             i.putExtra("touch", touch.isChecked()); openingGame = true; startActivity(i);
         } catch (IOException | IllegalArgumentException ex) { status.setText(ex.getMessage()); }

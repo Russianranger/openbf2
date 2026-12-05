@@ -4,6 +4,8 @@
 
 #include "../../Sound/BfSound.h"
 #include "GameServer.h"
+#include "../OfflineCareer.h"
+#include "../OfflineCareerMatch.h"
 #include "OfflineCoopBots.h"
 #include "HostMapLayout.h"
 #include "VoipServerConnection.h"
@@ -202,6 +204,19 @@ bool GameServer::init()
     m_initComplete = false;
     m_initTime = g_system->getWallClockTime();
     serverSettings->load();
+#if defined(__ANDROID__) && !DEDICATED
+    if (offline_career_match::enabled() && bf2::offlineCareer::active())
+    {
+        // Native singleplayer must use the same isolated admin hook as direct
+        // co-op. Apply after loading config, before network/Python services.
+        serverSettings->m_internet = false;
+        serverSettings->m_ranked = false;
+        serverSettings->m_interfaceIP = "127.0.0.1";
+        serverSettings->m_adminScript = "bf2_offline_career";
+    }
+    else if (serverSettings->m_adminScript == "bf2_offline_career")
+        serverSettings->m_adminScript.clear();
+#endif
     reservedSlots->load();
 
     m_isInternetServer = serverSettings->m_internet;
@@ -1520,7 +1535,9 @@ bool GameServer::radioMessageFromPlayer(TargetChannel channel, const std::string
     const std::string empty2;
     if (static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->namesToIds(
             &messageId, 0, 0, message, empty1, empty2) &&
-        (bypassSpamCheck || !player->getIsThisASpam(true)))
+        // Bot submission checks the current block; its relay charges the message once.
+        // Port of kr4uzi/OpenBF2 d9260b20 (intentional radio-accounting fix).
+        (bypassSpamCheck || !player->getIsThisASpam(!player->getIsAIPlayer())))
     {
         const int connectionId = player->getIsAIPlayer()
                                    ? static_cast<unsigned char>(playerId)
@@ -4054,7 +4071,10 @@ void GameServer::playerMessageEvent(IEventWrapper& wrapper)
     {
         if (!sender)
             return;
-        if (sender->getIsThisASpam(sender->getId() != -1))                   // +0x30C
+        // BF2.exe 0x4C8E8B..0x4C8E9D / dedicated PE 0x445F2B..0x445F3D /
+        // ELF 0x080AEBCB..0x080AEBE4 compare the low byte with 0xFF.
+        // The hosted human has ID 255 and was already counted at submission.
+        if (sender->getIsThisASpam(static_cast<unsigned char>(sender->getId()) != 0xFF))
             return;
     }
 

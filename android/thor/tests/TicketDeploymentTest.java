@@ -279,9 +279,25 @@ public final class TicketDeploymentTest {
         maps.getListView().performItemClick(null, 0, 0);
         Intent host = Shadows.shadowOf(activity).getNextStartedActivity();
         assertNotNull(host);
+        assertFalse(host.getBooleanExtra("offlineCareer", true));
         List<String> args = Arrays.asList(host.getStringArrayExtra("args"));
         assertTrue(args.contains("--hosted")); assertFalse(args.contains("--coop"));
         assertNull(flag(args, "--tickets-team1")); assertNull(flag(args, "--tickets-team2"));
+    }
+
+    @Test public void battlefieldMenuArmsTheSameSoldierAsOfflineDeployment() throws Exception {
+        click("Battlefield 2 main menu");
+        Intent menu = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(menu);
+        assertTrue(menu.getBooleanExtra("offlineCareer", false));
+        List<String> args = Arrays.asList(menu.getStringArrayExtra("args"));
+        assertTrue(args.contains("--menu"));
+        assertFalse(args.contains("--hosted"));
+        assertEquals(flag(args, "--name"), menu.getStringExtra("careerName"));
+        File store = new File(activity.getFilesDir(), "offline-career");
+        assertTrue(new File(store, "active").isFile());
+        File script = new File(activity.getExternalFilesDir(null), "Game Files/admin/bf2_offline_career.py");
+        assertTrue(script.isFile());
     }
 
     @Test public void malformedTypedValuesAndCorruptPreferencesCannotBecomeOverrides() {
