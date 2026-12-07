@@ -14,6 +14,8 @@ from zipfile import ZipFile, ZIP_STORED
 HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parents[1]
 BUNDLE = "BF2_Stage3_Ready_For_APK_Build_mackillerGR.zip"
+# Public certificate of the original Thor release key. Keep the keystore in private recovery storage.
+THOR_SIGNER_SHA256 = "acccc9032f8b3f3c5d63950dc23f55ad17fb782780b1f6cf8c3a41e3bf9759dd"
 REBUILT_LIBRARIES = ("libmain.so", "libaidll.so", "libSwiffPlayer.so", "libRendDX9.so")
 BUNDLE_SHA256 = "6cd417b89b74600a0d898d2d92c56562169f2975058e4636e93f3ab463067375"
 
@@ -41,7 +43,10 @@ def apk_identity(build_tools, apk):
                         certificates, re.MULTILINE)
     if not package or not digests:
         raise ValueError("Could not verify APK package, version and signing identity")
-    return package.group(1), int(package.group(2)), sorted(digest.lower() for digest in digests)
+    signers = [digest.lower() for digest in digests]
+    if signers != [THOR_SIGNER_SHA256]:
+        raise ValueError("Unexpected Thor signer. Restore the original OpenBF2 Thor signing key.")
+    return package.group(1), int(package.group(2)), signers
 
 
 def verify_update(previous, current):
@@ -97,8 +102,9 @@ def build(args, out):
         "--out", signed, aligned)
     run(bt / "apksigner", "verify", "--verbose", "--print-certs", signed)
     run(bt / "zipalign", "-c", "-P", "16", "4", signed)
+    current = apk_identity(bt, signed)
     if previous:
-        verify_update(previous, apk_identity(bt, signed))
+        verify_update(previous, current)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(signed, args.output)
 
