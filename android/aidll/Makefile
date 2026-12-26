@@ -54,3 +54,10 @@ client-handshake: $(OUT)/client-aidll-handshake $(OUT)/libaidll.so
 $(OUT)/client-aidll-handshake: $(COMPONENT_DIR)/host_handshake.cpp $(ENGINE_DIR)/libmain.so
 	@mkdir -p $(@D)
 	$(CXX) $(COMMON_FLAGS) -DDEDICATED=0 -I$(BF2) $< -L$(ENGINE_DIR) -lmain -Wl,--allow-shlib-undefined -ldl -o $@
+
+# Requires SOURCE_ROOT to point to the pinned Android engine.
+.PHONY: cluster-check
+cluster-check: $(OUT)/cluster-check
+
+$(OUT)/cluster-check: $(COMPONENT_DIR)/cluster_check.cpp $(OBJECTS)
+	$(CXX) $(FLAGS) -UNDEBUG $< $(OBJECTS) -Wl,-z,max-page-size=16384 -o $@

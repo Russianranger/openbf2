@@ -4,7 +4,7 @@ The ARM64 test application combines the Android SDL/Vulkan client from mackiller
 
 ## Update an existing installation
 
-Install 0.1.6 (version code 7) over 0.1.5 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
+Install 0.1.7 (version code 8) over 0.1.6 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
 
 ## Play an offline round
 
@@ -25,19 +25,48 @@ Use a Linux x86-64 host, Git, Python 3, Make, CMake, Ninja, JDK 17 or 21, Androi
 ```sh
 android/build_thor.sh \
   --keystore /private/keys/openbf2.p12 --alias openbf2-thor \
-  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.5-arm64.apk \
+  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.6-arm64.apk \
   --output out/OpenBF2-Thor-arm64.apk
 ```
 
 The build checks out the pinned Android engine under `ports/android-engine`. It builds `libmain.so`, the AI plug-in, the Flash player, the renderer and GPU loader hooks from source. The Stage 3 bundle supplies the Android graphics backend, SDL, Python and audio support libraries. The packager verifies the APK signature, native ZIP alignment and compatibility with the previous APK when one is supplied.
 
-## Source revisions
+## Original source baselines
 
 | Input | Revision |
 | --- | --- |
 | Russianranger Thor design baseline | `4af39ef4157bc1566a32bbb4021ad2f2c3c8a239` |
 | kr4uzi gameplay and bot engine | `02cc5ac818582689efe3452755f40e5f55edc2c7` |
 | mackillerGR Stage 3.7 Android branch | `aefe0f802d9969fa03c0ebad9c9af742dc6231fd` |
+
+## 0.1.7 offline weapons and bot support
+
+Install over your current Thor build. Keep the existing app installed to retain imported game data and your local soldier. The package uses the original signing certificate and [this pinned engine](https://github.com/Russianranger/openbf2/commit/e2ab7708c1c4502fd77427dadfe5c964ee530baf).
+
+### Career
+
+Finish an offline match, then open **BFHQ → Weapons** from the game menu. BFHQ shows kills, deaths, kill/death ratio and time held by weapon category. The favourite weapon uses the category held longest. **Career** in the launcher breaks these results down by individual weapon. History begins with matches on 0.1.7. Earlier rounds keep their recorded totals, ranks, awards and unlock purchases. The game leaves unmeasured accuracy blank or marked with a dash.
+
+| New Basic badge | Required enemy bot kills in one completed round |
+| --- | --- |
+| Pistol | 5 using pistols |
+| Knife | 7 using the knife |
+| Explosive Ordnance | 5 combined using C4, claymores or anti-tank mines. Hand grenades do not count. |
+
+The original seven kit badges and seven base unlock choices remain available. Quitting a round early discards its new results. LAN matches stay separate.
+
+### Bot and engine changes
+
+- When a human commander is absent, local AI can request UAV flights, artillery and supplies. Damage to commander assets uses the correct fraction of remaining health.
+- Maps with their own strategy script use it in place of the two defaults. The importer checks infantry navigation headers. The engine checks cluster data before using it.
+- The engine now handles outer terrain tiles, tree and pole contacts, gear limits, vehicle categories, trimmed inputs, weapon changes, map outlines and compass scrolling more consistently. It also initializes gameplay fields for damage, ammunition, scoring, spawning and vehicle state.
+- Existing team counts, 63-bot limit, map sizes, tickets, gamepad bindings and offline progression remain in place. See the [upstream changes](https://github.com/Russianranger/openbf2/blob/android-engine/docs/upstream-hosted-play.md) and [local career format](https://github.com/Russianranger/openbf2/blob/android-engine/docs/android-offline-bfhq.md).
+
+### Verification
+
+The signed ARM64 package is 50,345,874 bytes. Its SHA-256 is `4287ca3bf23104f7ef89299e364895434f583c2f0c7ff036217f6d6dba7caf4c`. Package verification matched all 16 native libraries. The ARM64 Android runtime checks included 968 Flash callback checks with a test movie, 44 JNI and host checks, 22 terrain, input and weapon-change checks, and the embedded Python career script with controlled match events. The commander tests passed 511 client and 507 dedicated checks. The Android 13 test suite passed 16 tests including existing soldier migration, replay of a round receipt and explosive category totals.
+
+The [AI tests and precision comparison](../../android/aidll/THOR-TESTS.md) cover navigation and the cost of one aiming calculation. A physical handheld playthrough with imported BF2 data is pending. To verify the update, check your old soldier first, finish a bot round with five pistol kills, then reopen BFHQ after restarting. Check for one Basic Pistol badge and the same cumulative kill count. In a 64-player game, let AI command first, then take command and check asset availability.
 
 ## 0.1.6 offline BFHQ
 
