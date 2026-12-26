@@ -67,7 +67,7 @@ public final class MapPackImportTest {
             ByteBuffer tree = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN);
             tree.putInt(1).putInt(3).putFloat(-50).putFloat(-50).putFloat(50).putFloat(50).putFloat(100).putInt(1);
             entries.put("AIPathFinding/Infantry.qtr", tree.array());
-            entries.put("AIPathFinding/Infantry.clb", new byte[8]);
+            entries.put("AIPathFinding/Infantry.clb", new byte[]{5,0,0,0,1,0,0,0});
         }
         return zip(entries);
     }

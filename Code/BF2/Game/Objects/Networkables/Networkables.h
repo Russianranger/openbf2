@@ -336,7 +336,8 @@ class SimpleObjectNetworkable : public io::NetworkableBase, public io::Networkab
           static IBase* create(unsigned int iid, IBase* outer);     // the factory
           SimpleObjectNetworkable();
 
-    // Snapshot constructor initializes rotations to identity and leaves the tail uninitialized.
+    // Snapshot rotations start at identity; the retail-fixes entry "First replication
+    // comparisons use defined records" defines the remaining logical fields as zero.
     struct UPDATE                                   // (0xBC)
     {
         UPDATE();                                   // identity quats, zeroed vectors

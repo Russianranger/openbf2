@@ -110,14 +110,17 @@ ActionBuffer::~ActionBuffer()
 }
 
 
-// [INFERRED] Latches the front action as current and removes it. Keep the separate
-// nonempty checks for latching and unlinking, matching the two original guards.
+// [INFERRED] name. Latches the front action as current and removes it. BF2.exe 0x4CBF60, called
+// from GameClient::handleControlObjectState at 0x4D4BD0 (and at 0x4CC4F9): a list-size test, the
+// front's input index to +0x10, then rep movsd of all seven dwords to +0x14 - the whole action with
+// its three padding bytes, not the field-by-field PlayerAction::set - then a second test and the
+// unlink. The servers inline the same latch in clearPlayerActions (ELF 0x80B4B69, PE 0x447D12).
 void ActionBuffer::popFront()
 {
     if (!m_entries.empty())                       // +0x08, the list size
     {
         m_currentInputIndex = m_entries.front().m_action.m_inputIndex;   // +0x10
-        m_current.set(m_entries.front().m_action);                       // +0x14, the 28-byte copy
+        m_current = m_entries.front().m_action;                          // +0x14, all 28 bytes
     }
     if (!m_entries.empty())                       // tested again - see the note
         m_entries.pop_front();

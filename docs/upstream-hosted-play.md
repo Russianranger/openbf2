@@ -14,8 +14,36 @@ Thor's Android launch flow, shared plugin interfaces and offline-career integrat
 
 Commit links use `https://github.com/kr4uzi/OpenBF2/commit/<commit>`.
 The companion unused `LoadGameLogic` and unrelated changes in those commits are
-not included. Automatic singleplayer asset grants were reverted upstream and are
-not part of this integration. Requests retain existing commander authorization.
+not included.
+
+## Thor 0.1.7
+
+| Source | Integration |
+| --- | --- |
+| [B2BF #133](https://github.com/B2BF/OpenBF2/pull/133) | Allow local AI artillery, UAV and supply requests when the commander seat is empty and the engine sender is exactly -1. Retain the human commander check for other senders, scans, vehicle drops and dedicated servers. |
+| [B2BF #131](https://github.com/B2BF/OpenBF2/pull/131) | Use a level's Strategies.ai when present. Otherwise use both default strategy scripts. |
+| [B2BF #114](https://github.com/B2BF/OpenBF2/pull/114) | Report current commander asset health divided by maximum health. |
+| [B2BF #136](https://github.com/B2BF/OpenBF2/pull/136) | Adapt the navigation checks to Android. Validate infantry file headers during map discovery and check version 5 cluster storage and polygon bounds before publishing the graph. Preserve the existing invalid-island fallback. |
+| [kr4uzi #93](https://github.com/kr4uzi/OpenBF2/pull/93) | Correct outer terrain tile edges, lateral tree and pole contacts, vehicle category names and gear bounds. Retain the current action after input trimming and pass both weapon objects to Python. |
+| [kr4uzi #107](https://github.com/kr4uzi/OpenBF2/pull/107) | Adopt the gameplay initialization fixes for scoring, spawn state, weapons, damage, vehicles and replicated state. |
+| [kr4uzi #85](https://github.com/kr4uzi/OpenBF2/pull/85) and [#94](https://github.com/kr4uzi/OpenBF2/pull/94) | Close combat-area shapes before Flash rasterization and correct the compass wrap and snap argument order. |
+
+The local commander exception leaves asset availability, team ownership and
+cooldowns in the existing managers. It does not schedule additional strikes.
+The launcher still limits offline play to one human and 63 bots.
+
+To test the terrain, input and Python changes against an extracted APK, run
+
+```sh
+python3 Code/Tests/android_apk_runtime/client_regressions.py \
+  --source "$PWD" --ndk "$ANDROID_NDK_HOME" --libraries /path/to/arm64-v8a \
+  --out /tmp/bf2-client-tests --runner /path/to/android-bionic-runner
+```
+
+The three fixtures are from kr4uzi commit `844706d2`. The helper links
+them to the extracted engine and embedded Python libraries.
+
+## Existing hosted-play contracts
 
 The engine and AIDLL must be rebuilt together for the changed control-point result
 semantics. The native `IMenuLogic::handleInput` bool signature remains unchanged;

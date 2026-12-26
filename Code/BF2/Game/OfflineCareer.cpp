@@ -18,10 +18,11 @@ bool isBaseUnlock(int id) { return id >= 11 && id <= 77 && id % 11 == 0; }
 
 bool decode(const int* v, std::size_t count, Snapshot& out)
 {
-    if (!v || count < 9 || v[0] != 1 || v[2] < 0 || v[3] < 0 || v[4] < 0 ||
+    if (!v || count < 9 || (v[0] != 1 && v[0] != 2) || v[2] < 0 || v[3] < 0 || v[4] < 0 ||
         v[5] < 0 || v[5] > 21 || v[6] < 0 || v[6] > 7 ||
-        v[7] < 0 || v[7] > 7 || v[8] < 0 || v[8] > 128 ||
-        count != 9u + static_cast<std::size_t>(v[7]) + 3u * v[8]) return false;
+        v[7] < 0 || v[7] > 7 || v[8] < 0 || v[8] > 128) return false;
+    const std::size_t end = 9u + static_cast<std::size_t>(v[7]) + 3u * v[8];
+    if (count < end || (v[0] == 1 && count != end)) return false;
     Snapshot fresh;
     fresh.score = v[1]; fresh.kills = v[2]; fresh.deaths = v[3];
     fresh.rounds = v[4]; fresh.rank = v[5]; fresh.credits = v[6];
@@ -38,6 +39,20 @@ bool decode(const int* v, std::size_t count, Snapshot& out)
         if (a[0] <= 0 || a[1] < 1 || a[1] > 3 || a[2] < 0) return false;
         for (const Award& old : fresh.awards) if (old.id == a[0]) return false;
         fresh.awards.push_back({a[0], a[1], a[2]});
+    }
+    if (v[0] == 2)
+    {
+        if (count == end || v[end] < 0 || v[end] > 13 || count != end + 1 + 4u * v[end])
+            return false;
+        bool seen[13] = {};
+        for (int i = 0; i < v[end]; ++i)
+        {
+            const int* row = v + end + 1 + 4 * i;
+            if (row[0] < 0 || row[0] >= 13 || seen[row[0]] ||
+                row[1] < 0 || row[2] < 0 || row[3] < 0) return false;
+            seen[row[0]] = true;
+            fresh.weapons.push_back({row[0], row[1], row[2], row[3]});
+        }
     }
     out = fresh;
     return true;
@@ -94,7 +109,7 @@ bool read(Snapshot& out)
     if (!a.ok() || !array) return false;
     const jsize count = a.env->GetArrayLength(array);
     std::vector<int> values;
-    if (count >= 9 && count <= 400)
+    if (count >= 9 && count <= 453)
     {
         values.resize(count);
         a.env->GetIntArrayRegion(array, 0, count, values.data());

@@ -9,11 +9,13 @@
 // BFHQ presentation and the local server. It never represents a GameSpy account.
 namespace dice { namespace bf2 { namespace offlineCareer {
 struct Award { int id, level, earnedAt; };
+struct WeaponStats { int category, kills, deaths, seconds; };
 struct Snapshot
 {
     int score = 0, kills = 0, deaths = 0, rounds = 0, rank = 0, credits = 0;
     std::vector<int> unlocks;
     std::vector<Award> awards;
+    std::vector<WeaponStats> weapons;
     std::string name;
 };
 bool decode(const int* values, std::size_t count, Snapshot& out);

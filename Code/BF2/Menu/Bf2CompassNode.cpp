@@ -13,9 +13,10 @@ const float radiansToDegrees = 57.295776f;
 const float oneOverFullTurn = 0.0027777778f;
 }
 
-Bf2CompassNode::Bf2CompassNode(const char* name, int direction, bool snap, bool wrap)
+// BF2.exe 0x007CFFE0
+Bf2CompassNode::Bf2CompassNode(const char* name, int direction, bool wrap, bool snap)
     : Bf2BarNode(nullptr, 3), m_snapTexturePrimary(0), m_snapTextureSecondary(0),
-      m_offset(0), m_snapEnabled(snap), m_wrapEnabled(wrap)
+      m_offset(0), m_snapEnabled(snap), m_wrapEnabled(wrap) // PE 7D001E/7D0027: fourth/third arguments
 {
     m_textureRect.x = 0.0f;
     m_textureRect.y = 0.0f;

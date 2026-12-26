@@ -57,7 +57,7 @@ public:
     ~ClusterGraph();
 
     void clean();
-    void readFromFile(io::File& file);
+    bool readFromFile(io::File& file, unsigned int treePolygons);
     void readGTSDataFromFile(QuadTree* quadTree, io::File& file);
     void createPortals(int map, QuadTree* quadTree, float radius);
     void buildClusterEdges(const Cluster&, unsigned short, QuadTree*, VertexClusterEdges&, ClusterEdges&);

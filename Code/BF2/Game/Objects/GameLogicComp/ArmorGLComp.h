@@ -183,7 +183,7 @@ protected:
     /* +0x28 */ WeakPtr<IObject> m_lastHitWeapon;            // null block
     /* +0x2C */ WeakPtr<IObject> m_lastHitVehicle;           // null block
     /* +0x30 */ Vec3  m_lastHitPlace;                        // (0,0,0) - returned BY address
-    /* +0x3C */ float m_lastHitTimeout;                      // NOT written by ctor. handleUpdate: -= dt;
+    /* +0x3C */ float m_lastHitTimeout;                      // Retail ctor leaves unwritten; defined zero here. handleUpdate: -= dt;
                                                              // below 0 -> 0, drop m_lastHitPlayer, and
                                                              // m_lastHitCanTK = true. [CHOSEN name]
     /* +0x40 */ bool  m_lastHitCanTK;                        // 1
@@ -238,7 +238,7 @@ protected:
     /* +0x220 */ std::list<DamageFromPlayer>  m_damageFromPlayers;
     /* +0x224 */ std::list<DamageFromPlayer>  m_vehicleDamageFromPlayers;
     /* +0x228 */ std::list<WeakPtr<IPlayer> > m_teamDamagePlayers;
-    /* +0x22C */ float m_dword22C;                           // NOT written by ctor. damage() accumulates (a float
+    /* +0x22C */ float m_dword22C;                           // Retail ctor leaves unwritten. damage() accumulates (a float
                                                              // add) the amounts of hits on the forward half that
                                                              // land left (local x <= 0); LightSource tests < 10
     /* +0x230 */ float m_dword230;                           // ... and right (local x > 0); projector mask's z
@@ -260,8 +260,7 @@ protected:
                                                              // it restarts. [INFERRED name] (was m_dword24C)
     /* +0x250 */ std::map<int, std::vector<HandledCollision*>*> m_handledCollisions;   // +0x250/+0x254
     /* +0x258 */ int   m_dword258;                           // NOT written by ctor [UNRESOLVED]
-    /* +0x25C */ bool  m_byte25C;                            // NOT written by ctor in either image (heap
-                                                             // leftovers - bf_malloc does not zero).
+    /* +0x25C */ bool  m_byte25C;                            // Retail constructor leaves unwritten; defined false here.
                                                              // setHitPoints clears it after its own
                                                              // playEffect; reset sets it, but reset has no
                                                              // caller in either image. playEffect's client

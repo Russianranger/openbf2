@@ -39,7 +39,10 @@ class Host:
     def pmgr_getPlayers(self):
         return list(self.players.keys())
 
-    def pmgr_p_get(self, key, player):
+    def pmgr_p_get(self, key, player, slot=None):
+        if key == 'weapon':
+            assert slot == 0
+            return self.players[player].get(key)
         return self.players[player][key]
 
     def pmgr_getScore(self, player, key):
@@ -150,7 +153,7 @@ host.callback(1)  # Duplicate Playing must not reset counters/round ID.
 host.callback(2)
 host.callback(2)
 rows = read_receipts()
-assert len(rows) == 1 and rows[0].split('\n')[0] == '2 -3 1 4'
+assert len(rows) == 1 and rows[0].split('\n')[0] == '3 -3 1 4'
 assert len(rows[0].split('\n')) == 8
 for row in rows[0].split('\n')[1:]:
     fields = row.split(' ')
@@ -262,3 +265,61 @@ for i in range(6):
 assert len(host.awards) == count
 career.shutdown()
 sys.stdout.write('OK: 7 real kit badge thresholds; HUD events; prior/duplicate/abort; local bot scope; atomic retry; deploy and restart grants\n')
+
+# The module uses the imported mod's categories, preserving exact template names.
+host.prior = [(1031119, 1)]
+career.init()
+career._weapon_types['test_rifle'] = 0
+career._weapon_types['test_grenade'] = 13
+host.players[2]['weapon'] = Obj('Test_Rifle')
+host.players[2]['kit'] = Obj('US_Assault')
+begin()
+before = len(host.awards)
+switch = host.handlers['PlayerChangeWeapon']
+assert career._equipped is career._weapons['test_rifle']
+host.handlers['EnterVehicle'](Player(2), None)
+assert career._equipped is None
+host.handlers['ExitVehicle'](Player(2), None)
+assert career._equipped is career._weapons['test_rifle']
+del host.players[2]['weapon']
+switch(Player(2), None, Obj('Test_Rifle'))
+switch(Player(0), None, Obj('KNI_KNIFE'))
+assert career._equipped is career._weapons['test_rifle']
+host.handlers['PlayerKilled'](Player(2), Player(0), Obj('uspis_92fs'), [], None)
+assert career._equipped is None
+switch(Player(2), None, Obj('KNI_KNIFE'))
+for name, needed, award in [('uspis_92fs', 5, 1031619), ('kni_knife', 7, 1031406)]:
+    for i in range(needed - 1):
+        career._on_killed(Player(0), Player(2), Obj(name), [], None)
+    assert award not in career._awarded
+    career._on_killed(Player(0), Player(2), Obj(name), [], None)
+    assert host.awards[-1] == (award, 1)
+for i in range(5):
+    career._on_killed(Player(0), Player(2), Obj('test_grenade'), [], None)
+assert 1032415 not in career._awarded
+for name in ('usmin_claymore', 'at_mine', 'c4_explosives', 'at_mine', 'c4_explosives'):
+    career._on_killed(Player(0), Player(2), Obj(name), [], None)
+assert host.awards[-1] == (1032415, 1)
+assert len(host.awards) == before + 3
+assert career._weapons['kni_knife'][1] == 7
+assert career._weapons['test_rifle'][2] == 1
+assert career._weapons['test_rifle'][3] > 0
+host.players[0]['team'] = 2
+career._on_killed(Player(0), Player(2), Obj('kni_knife'), [], None)
+host.players[0]['team'] = 1
+career._on_killed(Player(0), Player(2), None, [], None)
+assert career._weapons['kni_knife'][1] == 7
+host.callback(2)
+rows = read_receipts()
+assert len(rows) == 3
+data = [item for item in rows if 'W 5 uspis_92fs ' in item][0]
+assert 'W 5 uspis_92fs 5 0 0' in data and 'W 10 kni_knife 7 0 ' in data
+assert 'W 0 test_rifle 0 1 ' in data and 'W 11 c4_explosives 2 0 0' in data
+begin()
+assert not career._weapons and career._equipped is None
+switch(Player(2), None, Obj('test_rifle'))
+host.callback(3)
+host.callback(2)
+assert read_receipts() == rows
+career.shutdown()
+sys.stdout.write('OK: selection timing, deaths, delayed kills, 3 weapon badges, abort and team exclusions\n')

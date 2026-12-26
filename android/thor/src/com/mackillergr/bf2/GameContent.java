@@ -141,7 +141,12 @@ final class GameContent {
         }
         boolean infantryNavigation() throws IOException {
             byte[] tree = prefix("AIPathFinding/Infantry.qtr", 32);
-            if (tree == null || prefix("AIPathFinding/Infantry.clb", 8) == null) return false;
+            byte[] clusters = prefix("AIPathFinding/Infantry.clb", 8);
+            if (tree == null || clusters == null) return false;
+            ByteBuffer graph = ByteBuffer.wrap(clusters).order(ByteOrder.LITTLE_ENDIAN);
+            if (graph.getInt() != 5) return false;
+            int clusterCount = graph.getInt();
+            if (clusterCount < 1 || clusterCount > 65535) return false;
             ByteBuffer data = ByteBuffer.wrap(tree).order(ByteOrder.LITTLE_ENDIAN);
             // The runtime reads one version-3 tree, then bounds and the node count.
             if (data.getInt() != 1 || data.getInt() != 3) return false;

@@ -1,3 +1,4 @@
+#include "CommanderRequest.h"
 #include "ArtilleryEvent.h"
 
 #include "../Objects/IObject.h"                  // queryInterface, handleMessage (slot 65 = +0x104)
@@ -99,8 +100,8 @@ void ArtilleryEvent::executeClient()
     weapon->handleMessage(static_cast<world::TemplateMessage>(WEAPON_MESSAGE_FIRE), 0, false);
 }
 
-// Requests artillery fire only for the commander; compares the connection's low
-// byte. Wrong event type is fatal. Missing managers/handler or unauthorized senders
+// Commander or local AI requests only. Wrong event type is fatal.
+// Missing managers, handlers and unauthorized senders
 // are ignored with true. Team indexing is unchecked.
 bool ArtilleryEvent::executeServer(int connectionId)
 {
@@ -114,9 +115,7 @@ bool ArtilleryEvent::executeServer(int connectionId)
     if (!squadManager)
         return true;
 
-    // THE truncation IS ON THE connection ID, NOT ON getCommander's result - see above.
-    if (squadManagerIface()->getCommander(m_team) !=
-        static_cast<int>(static_cast<unsigned char>(connectionId)))
+    if (!acceptsCommanderRequest(squadManagerIface()->getCommander(m_team), connectionId, true))
         return true;
 
     if (!world::artilleryManager)

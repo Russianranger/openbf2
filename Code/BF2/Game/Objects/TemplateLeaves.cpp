@@ -757,7 +757,7 @@ IObject* DropVehicleTemplate::createObject() const { return new DropVehicle(this
 BF2_LEAF_BUNDLE(AreaObjectTemplate)
 
 // radius is deliberately not initialized.
-AreaObjectTemplate::AreaObjectTemplate() {}
+AreaObjectTemplate::AreaObjectTemplate() : m_triggerRadius(0.0f) {}
 IObject* AreaObjectTemplate::createObject() const { return new AreaObject(this); }
 
 void AreaObjectTemplate::addLinePoint(const Vec2& point)

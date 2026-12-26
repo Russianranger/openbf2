@@ -136,7 +136,8 @@ public final class OfflineCareer {
     // credit at Lance Corporal, then one per promotion. Only the seven stock kit guns are sold.
     private static final int[] RANK_IDS = {0, 1, 2, 3, 4, 5, 6, 7, 9};
     private static final int[] UNLOCK_IDS = {11, 22, 33, 44, 55, 66, 77};
-    private static final int[] KIT_BADGES = {1031120, 1031119, 1031105, 1031113, 1031115, 1031121, 1031109};
+    private static final int[] BADGES = {1031120, 1031119, 1031105, 1031113, 1031115, 1031121, 1031109,
+        1031619, 1031406, 1032415};
 
     private static boolean contains(int[] values, int target) {
         for (int value : values) if (value == target) return true;
@@ -164,10 +165,10 @@ public final class OfflineCareer {
         ensureDirectory(store);
         SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(new File(store, "career.db"), null);
         try {
-            if (db.getVersion() != 2) {
+            if (db.getVersion() != 3) {
                 db.beginTransaction();
                 try {
-                    if (db.getVersion() > 2) throw new IOException("Career database needs a newer app");
+                    if (db.getVersion() > 3) throw new IOException("Career database needs a newer app");
                     if (db.getVersion() < 2) {
                         db.execSQL("CREATE TABLE IF NOT EXISTS rounds (id TEXT PRIMARY KEY, score INTEGER NOT NULL,"
                                 + " kills INTEGER NOT NULL, deaths INTEGER NOT NULL)");
@@ -179,6 +180,13 @@ public final class OfflineCareer {
                         db.execSQL("INSERT INTO progression VALUES (1,?)", new Object[]{earned(score)});
                         db.setVersion(2);
                     }
+                    // Recheck after taking the writer lock. Launcher and game can both open it.
+                    if (db.getVersion() < 3) {
+                        db.execSQL("CREATE TABLE weapon_rounds (round_id TEXT NOT NULL, name TEXT NOT NULL,"
+                                + " category INTEGER NOT NULL, kills INTEGER NOT NULL, deaths INTEGER NOT NULL,"
+                                + " held_ms INTEGER NOT NULL, PRIMARY KEY(round_id,name))");
+                        db.setVersion(3);
+                    }
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
             }
@@ -189,27 +197,52 @@ public final class OfflineCareer {
         }
     }
 
+    private static final class WeaponRow {
+        final String name;
+        final int category, kills, deaths, millis;
+
+        WeaponRow(String[] fields) throws IOException {
+            if (fields.length != 6 || !fields[2].matches("[a-z0-9_.-]{1,64}"))
+                throw new IOException("Invalid weapon name");
+            name = fields[2];
+            category = Integer.parseInt(fields[1]);
+            kills = Integer.parseInt(fields[3]);
+            deaths = Integer.parseInt(fields[4]);
+            millis = Integer.parseInt(fields[5]);
+            if (category < 0 || category >= 19 || kills < 0 || deaths < 0 || millis < 0)
+                throw new IOException("Invalid weapon totals");
+        }
+    }
+
     private static void importReceipt(SQLiteDatabase db, File receipt) throws IOException {
-        if (receipt.length() > 2048) throw new IOException("Oversized offline round receipt");
+        if (receipt.length() > 16384) throw new IOException("Oversized offline round receipt");
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 new FileInputStream(receipt), StandardCharsets.US_ASCII))) {
             String line = reader.readLine();
             String[] fields = line == null ? new String[0] : line.split(" ", -1);
-            if (fields.length != 4 || !("1".equals(fields[0]) || "2".equals(fields[0])))
+            boolean detailed = fields.length == 4 && "3".equals(fields[0]);
+            if (!detailed && (fields.length != 4 || !("1".equals(fields[0]) || "2".equals(fields[0]))))
                 throw new IOException("Unrecognized offline round receipt");
-            boolean hasAwards = "2".equals(fields[0]);
+            boolean hasAwards = detailed || "2".equals(fields[0]);
             int score = Integer.parseInt(fields[1]);
             int kills = Integer.parseInt(fields[2]);
             int deaths = Integer.parseInt(fields[3]);
             if (kills < 0 || deaths < 0) throw new IOException("Invalid offline combat totals");
             ArrayList<int[]> awards = new ArrayList<>();
+            java.util.Map<String, WeaponRow> weapons = new java.util.HashMap<>();
             while ((line = reader.readLine()) != null) {
                 fields = line.split(" ", -1);
-                if (!hasAwards || awards.size() >= KIT_BADGES.length || fields.length != 4 || !"A".equals(fields[0]))
+                if (detailed && "W".equals(fields[0])) {
+                    WeaponRow row = new WeaponRow(fields);
+                    if (weapons.size() >= 128 || weapons.put(row.name, row) != null)
+                        throw new IOException("Duplicate or excessive weapon rows");
+                    continue;
+                }
+                if (!hasAwards || awards.size() >= BADGES.length || fields.length != 4 || !"A".equals(fields[0]))
                     throw new IOException("Unexpected award entry");
                 int id = Integer.parseInt(fields[1]), level = Integer.parseInt(fields[2]);
                 int when = Integer.parseInt(fields[3]);
-                if (!contains(KIT_BADGES, id) || level != 1 || when <= 0)
+                if (!contains(BADGES, id) || level != 1 || when <= 0)
                     throw new IOException("Invalid earned award");
                 awards.add(new int[]{id, level, when});
             }
@@ -222,6 +255,9 @@ public final class OfflineCareer {
                         for (int[] award : awards)
                             db.execSQL("INSERT OR IGNORE INTO awards VALUES (?,?,?,?)",
                                     new Object[]{award[0], award[1], award[2], round});
+                        for (WeaponRow row : weapons.values())
+                            db.execSQL("INSERT INTO weapon_rounds VALUES (?,?,?,?,?,?)",
+                                    new Object[]{round, row.name, row.category, row.kills, row.deaths, row.millis});
                         long total = scalar(db, "SELECT SUM(score) FROM rounds");
                         db.execSQL("UPDATE progression SET credits_earned=MAX(credits_earned,?) WHERE id=1",
                                 new Object[]{earned(total)});
@@ -269,23 +305,37 @@ public final class OfflineCareer {
         return (int)Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
     }
 
-    /** BFHQ snapshot v1: totals, retail rank ID, available credits, then IDs and (badge,level,date) rows. */
+    // The installed Python mod uses raw weapon IDs. The in-game movie has
+    // 13 columns, with the knife in slot 9 and a shared explosives slot.
+    // Keep raw IDs for individual weapon history, merge before rounding time.
+    private static final String WEAPON_STATS =
+            "SELECT CASE category WHEN 10 THEN 9 WHEN 14 THEN 10 WHEN 13 THEN 12"
+            + " WHEN 11 THEN 11 WHEN 12 THEN 11 WHEN 15 THEN 11 ELSE category END AS slot,"
+            + " SUM(kills),SUM(deaths),SUM(held_ms)/1000 FROM weapon_rounds"
+            + " WHERE category BETWEEN 0 AND 8 OR category BETWEEN 10 AND 15"
+            + " GROUP BY slot ORDER BY slot";
+
+    /** Snapshot v2 extends v1 with a count and (BFHQ slot, kills, deaths, seconds) rows. */
     static synchronized int[] snapshot(Context context) {
         File store = home(context);
         try (SQLiteDatabase db = openLedger(store)) {
             importPending(db, store);
             db.beginTransactionNonExclusive();
             try (Cursor guns = db.rawQuery("SELECT id FROM unlocks ORDER BY id", null);
-                 Cursor badges = db.rawQuery("SELECT id,level,earned FROM awards ORDER BY id,level", null)) {
+                 Cursor badges = db.rawQuery("SELECT id,level,earned FROM awards ORDER BY id,level", null);
+                 Cursor stats = db.rawQuery(WEAPON_STATS, null)) {
                 Totals t = new Totals(db);
-                int[] result = new int[9 + guns.getCount() + 3 * badges.getCount()];
-                result[0] = 1; result[1] = nativeInt(t.score); result[2] = nativeInt(t.kills);
+                int[] result = new int[10 + guns.getCount() + 3 * badges.getCount() + 4 * stats.getCount()];
+                result[0] = 2; result[1] = nativeInt(t.score); result[2] = nativeInt(t.kills);
                 result[3] = nativeInt(t.deaths); result[4] = nativeInt(t.rounds);
                 result[5] = RANK_IDS[t.rank]; result[6] = credits(db);
                 result[7] = guns.getCount(); result[8] = badges.getCount();
                 int i = 9;
                 while (guns.moveToNext()) result[i++] = guns.getInt(0);
                 while (badges.moveToNext()) for (int col = 0; col < 3; ++col) result[i++] = badges.getInt(col);
+                result[i++] = stats.getCount();
+                while (stats.moveToNext())
+                    for (int col = 0; col < 4; ++col) result[i++] = nativeInt(stats.getLong(col));
                 db.setTransactionSuccessful();
                 return result;
             } finally { db.endTransaction(); }
@@ -320,6 +370,21 @@ public final class OfflineCareer {
         return value + " " + singular + (value == 1 ? "" : "s");
     }
 
+    private static String weaponSummary(SQLiteDatabase db) {
+        StringBuilder text = new StringBuilder();
+        try (Cursor rows = db.rawQuery("SELECT name,SUM(kills),SUM(deaths),SUM(held_ms)/1000"
+                + " FROM weapon_rounds GROUP BY name ORDER BY SUM(kills) DESC,SUM(held_ms) DESC,name", null)) {
+            while (rows.moveToNext()) {
+                if (text.length() == 0) text.append("\n\nWEAPONS  /  KILLS · DEATHS · TIME HELD");
+                long seconds = rows.getLong(3);
+                text.append(String.format(Locale.US, "\n%s   %d · %d · %d:%02d:%02d",
+                        rows.getString(0).replace('_', ' ').toUpperCase(Locale.ROOT),
+                        rows.getLong(1), rows.getLong(2), seconds / 3600, seconds / 60 % 60, seconds % 60));
+            }
+        }
+        return text.toString();
+    }
+
     /** Launcher and BFHQ both import completed rounds. Neither requires visiting the other. */
     public static synchronized String summary(Context context) {
         File store = home(context);
@@ -342,7 +407,7 @@ public final class OfflineCareer {
                     + countLabel(t.rounds, "completed round") + " · " + countLabel(t.kills, "kill")
                     + " · " + countLabel(t.deaths, "death") + next + "\n" + countLabel(badges, "badge")
                     + " · " + countLabel(available, "unlock credit") + " · " + countLabel(weapons, "weapon") + " unlocked"
-                    + registration + (valid ? "" : "\nA round receipt could not be read.");
+                    + registration + (valid ? "" : "\nA round receipt could not be read.") + weaponSummary(db);
         } catch (IOException | RuntimeException ex) {
             return "Offline career unavailable: " + ex.getMessage();
         }

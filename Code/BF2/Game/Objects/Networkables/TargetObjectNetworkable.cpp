@@ -93,8 +93,8 @@ void* TargetObjectNetworkable::queryInterface(unsigned int iid) const
 }
 
 // init - ELF 0x824CEC0, 157 B / PE 0x5EB8B0. Each ring header and position is cleared. The two
-// payload bytes are left untouched in records 1..3; record 0 primes only targetActive, leaving its
-// targetPlayerId untouched too. That partial initialisation is shipped behavior.
+// payload bytes are left untouched in records 1..3; record 0 primes only targetActive.
+// The player-id initialization below is an intentional correction of the first comparison.
 bool TargetObjectNetworkable::init(void* object)
 {
     world::TargetObject* target = static_cast<world::TargetObject*>(object);
@@ -111,6 +111,10 @@ bool TargetObjectNetworkable::init(void* object)
         ring[i].position.x = 0.0f;
         ring[i].position.y = 0.0f;
         ring[i].position.z = 0.0f;
+        // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+        // ELF 0824CF10, client 639831 and dedicated 5EB8E1 skip record +15;
+        // the first updateStateMask compares it with the live player's low byte.
+        ring[i].targetPlayerId = 0;
     }
     m_baselines = ring;
     if (!ring)

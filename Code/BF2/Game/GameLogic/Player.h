@@ -458,14 +458,14 @@ protected:
     /* +0xF6  */ bool   m_uavIsReady;                // 0
     /* +0xF7  */ bool   m_satelliteIsReady;          // 0
     // Commander-tool availability and armor values, copied by updateCommanderStatus.
-    // These fields are intentionally uninitialized until the commander update runs;
-    // integer members carry the armor floats' bit patterns.
-    /* +0xF8  */ bool   m_fieldF8;                   // NOT initialised by the constructor
-    /* +0xF9  */ bool   m_fieldF9;                   // ditto
-    /* +0xFA  */ bool   m_fieldFA;                   // ditto
-    /* +0xFC  */ int    m_fieldFC;                   // ditto
-    /* +0x100 */ int    m_field100;                  // ditto
-    /* +0x104 */ int    m_field104;                  // ditto
+    // Integer members carry the armor floats' bit patterns. The retail-fixes entry
+    // "First replication comparisons use defined records" defines their initial zeros.
+    /* +0xF8  */ bool   m_fieldF8;
+    /* +0xF9  */ bool   m_fieldF9;
+    /* +0xFA  */ bool   m_fieldFA;
+    /* +0xFC  */ int    m_fieldFC;
+    /* +0x100 */ int    m_field100;
+    /* +0x104 */ int    m_field104;
     /* +0x108 */ bool   m_isInsideCP;                // 0
     /* +0x10C */ double m_lastTimeCommander;         // 99999.0 A double, and a sentinel
     // Commander reapply delay is one double, not two integer fields.

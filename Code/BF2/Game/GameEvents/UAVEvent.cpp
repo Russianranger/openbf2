@@ -1,3 +1,4 @@
+#include "CommanderRequest.h"
 #include "UAVEvent.h"
 
 #include "../../Core/EventManager.h"             // eventManager->postEvent
@@ -59,7 +60,7 @@ void UAVEvent::executeClient()
 {
 }
 
-// Routes commander UAV requests using the connection id's low byte for authorization.
+// The local AI exception covers UAV flights only. Scans require the commander.
 // Scan payloads identify the connection; the other arm identifies the team. Y is zero.
 // Missing manager and unauthorized requests still return true.
 bool UAVEvent::executeServer(int connectionId)
@@ -67,8 +68,7 @@ bool UAVEvent::executeServer(int connectionId)
     if (!squadManager)
         return true;
 
-    if (squadManagerIface()->getCommander(m_team)                            // +0x70
-            != static_cast<unsigned char>(connectionId))                     // byte-truncated
+    if (!acceptsCommanderRequest(squadManagerIface()->getCommander(m_team), connectionId, !m_isScan))
         return true;
 
     world::CommanderToolNotification notification;

@@ -234,6 +234,16 @@ void objTemplSetGearChangeTime(float value)
 {
     VehicleTemplateConsoleAccess::setGearChangeTime(activeEngine(), value);
 }
+// The numberOfGears SET arm clamps to 1..5 before the store: ELF ConsoleClass60 executor
+// 0x8785FD0 (a count below 1 stores 1, above 5 stores 5); BF2.exe 0x577634 and dedicated
+// PE 0x51CA40 make the same two comparisons before writing the field (PE +0x478).
+void objTemplSetNumberOfGears(int value)
+{
+    int gears = 1;
+    if (value > 0)
+        gears = value > 5 ? 5 : value;
+    activeEngine()->m_numberOfGears = gears;
+}
 float objTemplGetTrackTurnAcceleration()
 {
     return VehicleTemplateConsoleAccess::getTrackTurnAcceleration(activeEngine());
@@ -305,9 +315,11 @@ BF2_CONSOLE_FIELD(fixAxisSpring, bool, activeSpring(), m_fixAxisSpring, kObjTemp
 // The gear block - the three named dwords of the six-dword gap between the two
 // OverTimeDistributions (EngineTemplate.h +0x3C8/+0x3CC/+0x3D0, names proven by the engine
 // objects that consume them: getGearRatio walks curveB over g / numberOfGears, getCurrentRatio =
-// 3.5 * differential / gearRatio, getTorque = curveA(x) * torque). Plain field stores - the
-// retail 17-byte setters are one-dword writes, the RotationalBundle precedent.
-BF2_CONSOLE_FIELD(numberOfGears, int,   activeEngine(), m_numberOfGears, kObjTemplVehicleConsoleTag)
+// 3.5 * differential / gearRatio, getTorque = curveA(x) * torque). differential and torque are
+// plain field stores - the retail 17-byte setters are one-dword writes, the RotationalBundle
+// precedent; numberOfGears reads the field directly but clamps on SET (objTemplSetNumberOfGears).
+BF2_CONSOLE_PROPERTY_FN(numberOfGears, int, activeEngine() != 0, activeEngine()->m_numberOfGears,
+                        objTemplSetNumberOfGears, kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(differential,  float, activeEngine(), m_differential,  kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_FIELD(torque,        float, activeEngine(), m_torque,        kObjTemplVehicleConsoleTag)
 

@@ -158,6 +158,8 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
     , m_lastCollisionHeight(-1.0f)
     , m_lastHitMaterialIndex(-1)
     , m_lastGroundHitMaterialIndex(-1)
+    // [CHOSEN, not recovered] Retail fix: "New armor has no pending hit-attribution timeout".
+    , m_lastHitTimeout(0.0f)
     , m_lastHitCanTK(true)
     , m_lastHitBoneIndex(-1)
     , m_inDeepWater(false)
@@ -184,6 +186,10 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
     , m_dword214(0)
     , m_byte218(false)
     , m_lastDamageType(0)
+    // [CHOSEN, not recovered] Retail fix: "Armor side-damage accumulators start at zero".
+    // ELF 0x8217470 / BF2.exe 0x6891E0 leave both forward-side hit totals unwritten.
+    , m_dword22C(0.0f)
+    , m_dword230(0.0f)
     , m_invulnerableUntilTick(0)
     , m_byte238(false)
     , m_pendingDestroy(false)
@@ -192,6 +198,8 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
     , m_upSideDownLatch(false)
     , m_accumulatedDamageNorm(0.0f)
     , m_healAccumulated(0)
+    // [CHOSEN, not recovered] Retail fix: "New armor permits its first destroyed-state effect".
+    , m_byte25C(false)
     , m_lastWaterCheckTime(0.0f)
 {
     m_lastHitPlace.x = m_lastHitPlace.y = m_lastHitPlace.z = 0.0f;
@@ -1021,7 +1029,7 @@ DamageFromPlayer::DamageFromPlayer(IPlayer* p, float a, double t)
 
 // Applies damage from perpetrator, softening overkill into the wreck band according to physics/template flags.
 // Rotates last-hit direction into object space and accumulates forward-side damage.
-// Readers of the two side accumulators remain [UNRESOLVED].
+// LightSource::getProjectorMask reads the two side accumulators to mask damaged lights.
 void ArmorGLComp::damage(float amount, IPlayer* perpetrator)
 {
     if (amount == 0.0f)
@@ -1707,7 +1715,7 @@ DamageEffects* ArmorGLComp::getEffect(int /*state*/)
 // Intact effects attach to the owner and are tracked; destroyed-state effects use world transforms,
 // retain their own lifetime and are untracked. Template/position/rotation lists must remain parallel.
 // The 32nd tracked effect triggers the fatal capacity diagnostic after its ID is stored.
-// The client may read m_byte25C before its first write; preserve that behavior and the effect/message order.
+// The client tests the destroyed-state suppression latch before playing the newly selected effect.
 // [PLATFORM] Dedicated builds reject effects at the gate; client calculations are authoritative.
 void ArmorGLComp::playEffect()
 {

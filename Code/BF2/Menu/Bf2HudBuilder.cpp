@@ -400,7 +400,7 @@ bool Bf2HudBuilder::setBarNodeValueVariable(std::string variable)
 // "<name>BarNode", not "<name>CompassNode".
 bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int direction,
                                      int x, int y, int width, int height,
-                                     bool snap, bool wrap)
+                                     bool wrap, bool snap)
 {
     if (findNodePredecessor(parent, name)) {
         Debug(DebugTypeError, builderSource, 1670, "")
@@ -411,7 +411,7 @@ bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int 
     meme::Bf2CompassNode* compass = nullptr;
     if (allocation) {
         const std::string compassName = name + "BarNode";
-        compass = new(allocation) meme::Bf2CompassNode(compassName.c_str(), direction, snap, wrap);
+        compass = new(allocation) meme::Bf2CompassNode(compassName.c_str(), direction, wrap, snap);
     }
     allocation = ::operator new(sizeof(meme::Bf2TransformNode));
     meme::Bf2TransformNode* transform = allocation

@@ -105,7 +105,7 @@ public:
     void setRanked(bool value) override { ranked = value; }
 };
 
-bool localStats(int id, SwiffPlayerStatsRecord& out)
+bool localStats(SwiffHost& host, int id, SwiffPlayerStatsRecord& out)
 {
     career::Snapshot state;
     if (id != career::profileId() || !career::read(state)) return false;
@@ -119,6 +119,21 @@ bool localStats(int id, SwiffPlayerStatsRecord& out)
     fresh.dtpr = state.rounds ? formatString("%.2f", double(state.deaths) / state.rounds) : "-";
     fresh.tcdr = fresh.tsql = fresh.tsqm = fresh.tlwf = "-";
     fresh.fkit = fresh.fveh = fresh.fwea = fresh.fmap = -1;
+    int longest = 0;
+    for (const career::WeaponStats& row : state.weapons)
+    {
+        SwiffPlayerStatsWeapon& weapon = fresh.weapons[row.category];
+        weapon.kills = row.kills;
+        weapon.deaths = row.deaths;
+        weapon.time = host.formatDuration(row.seconds);
+        weapon.kd = row.deaths ? formatString("%.2f", double(row.kills) / row.deaths) : "-";
+        if (row.seconds > longest)
+        {
+            longest = row.seconds;
+            fresh.fwea = row.category;
+            fresh.fweaTime = weapon.time;
+        }
+    }
     out = fresh;
     return true;
 }
@@ -1176,7 +1191,7 @@ bool SwiffHost::fetchPlayerStats(int playerId)
     if (career::active())
     {
         SwiffPlayerStatsRecord record;
-        return localStats(playerId, record);
+        return localStats(*this, playerId, record);
     }
     if (!playerId)
         return true;
@@ -1326,7 +1341,7 @@ bool SwiffHost::fetchPlayerStats(int playerId)
 // Returns false if no usable record is available. A zero playerId returns true without writing out.
 bool SwiffHost::getPlayerStatsRecord(int playerId, SwiffPlayerStatsRecord& out)
 {
-    if (career::active()) return localStats(playerId, out);
+    if (career::active()) return localStats(*this, playerId, out);
     if (!playerId)
         return true;
     for (std::size_t i = 0; i < m_playerStatsRecords.size(); i++)

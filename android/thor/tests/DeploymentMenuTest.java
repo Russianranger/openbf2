@@ -57,7 +57,7 @@ public class DeploymentMenuTest {
         script(map, "AI/AI.ai", "ai.init 2\n");
         write(map, "AIPathFinding/Infantry.qtr", ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(1).putInt(3).putFloat(-50).putFloat(-50).putFloat(50).putFloat(50).putFloat(100).putInt(1).array());
-        write(map, "AIPathFinding/Infantry.clb", new byte[8]);
+        write(map, "AIPathFinding/Infantry.clb", new byte[]{5,0,0,0,1,0,0,0});
     }
 
     @Test public void botPackAndOriginalMapShareAChooser() throws Exception {

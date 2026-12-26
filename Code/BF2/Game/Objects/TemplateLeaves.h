@@ -231,7 +231,7 @@ class AreaObjectTemplate : public BundleTemplate
           void setTriggerRadius(float);
           float getTriggerRadius();
           std::vector<Vec2> m_linePoints;       // ELF +0x17C / PE +0x230
-          float m_triggerRadius;               // ELF +0x188 / PE +0x23C; ctor leaves unwritten
+          float m_triggerRadius;               // ELF +0x188 / PE +0x23C; retail skips, defined zero here
           LocalBoundingBox m_areaBounds;        // ELF +0x18C / PE +0x240
 };
 

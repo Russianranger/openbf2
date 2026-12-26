@@ -41,10 +41,10 @@ with zipfile.ZipFile(out / "career-assets.apk", "w") as archive:
 (out / "src/main/AndroidManifest.xml").write_text(
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mackillergr.bf2">'
     '<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/><application/></manifest>')
-for name in ("TicketDeploymentTest", "DeploymentMenuTest"):
+for name in ("TicketDeploymentTest", "DeploymentMenuTest", "OfflineCareerTest"):
     target = out / "src/test/java" / package / (name + ".java")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tests / (name + ".java"), target)
 subprocess.run([args.mvn, "-f", str(out / "pom.xml"), *args.maven_arg,
                 "-DargLine=--add-opens=java.base/java.io=ALL-UNNAMED",
-                "-Dtest=TicketDeploymentTest,DeploymentMenuTest", "test"], check=True, cwd=out)
+                "-Dtest=TicketDeploymentTest,DeploymentMenuTest,OfflineCareerTest", "test"], check=True, cwd=out)

@@ -170,8 +170,12 @@ bool PlayerControlObjectNetworkable::init(void* object)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
-        // weaponIndex[0..2], _gap14, isDucking and _pad21 deliberately NOT zeroed - the
-        // ELF's loop is two stores per record and nothing else.
+        // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+        // ELF 0823D770, client 6356ED and dedicated 5E774D clear only the header.
+        // updateStateMask compares these fields of record zero on its first call.
+        ring[i].weaponIndex[0] = ring[i].weaponIndex[1] = ring[i].weaponIndex[2] = 0;
+        ring[i].isDucking = false;
+        // _gap14 and _pad21 are not logical fields and remain untouched.
     }
     m_records = ring;                                                            // +0x54
     if (!ring)

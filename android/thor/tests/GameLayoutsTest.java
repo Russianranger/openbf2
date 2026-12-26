@@ -29,7 +29,7 @@ public final class GameLayoutsTest {
         ByteBuffer tree = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN);
         tree.putInt(1).putInt(3).putFloat(-50).putFloat(-50).putFloat(50).putFloat(50).putFloat(100).putInt(1);
         Map<String,byte[]> files = new LinkedHashMap<>();
-        files.put("AIPathFinding/Infantry.qtr", tree.array()); files.put("AIPathFinding/Infantry.clb", new byte[8]);
+        files.put("AIPathFinding/Infantry.qtr", tree.array()); files.put("AIPathFinding/Infantry.clb", new byte[]{5,0,0,0,1,0,0,0});
         files.put("AI/AI.ai", "ai.init 2\n".getBytes(StandardCharsets.ISO_8859_1));
         for (int count : new int[]{16,32,64}) {
             files.put("GameModes/gpm_cq/"+count+"/GamePlayObjects.con", GPO.getBytes(StandardCharsets.ISO_8859_1));
@@ -57,6 +57,11 @@ public final class GameLayoutsTest {
         write(level,"gamemodes/sp1/64/AI/StrategicAreas.ai","run ../../../../Shared/strategy.ai\n");
         write(level,"Shared/strategy.ai","aiStrategicArea.createFromControlPoint alpha\nrun strategy.ai\n");
         check(size(GameContent.offlineLayouts(level),64).mode.equals("sp1"),"authored SP1 and bounded include cycle");
+        write(level,"aipathfinding/infantry.clb",new byte[]{4,0,0,0,1,0,0,0});
+        check(!size(GameContent.offlineLayouts(level),16).botsSupported,"unsupported cluster version");
+        write(level,"aipathfinding/infantry.clb",new byte[]{5,0,0,0,0,0,0,0});
+        check(!size(GameContent.offlineLayouts(level),16).botsSupported,"empty cluster list");
+        write(level,"aipathfinding/infantry.clb",new byte[]{5,0,0,0,1,0,0,0});
         write(level,"aipathfinding/infantry.qtr",new byte[32]);
         check(!size(GameContent.offlineLayouts(level),16).botsSupported,"invalid navigation header rejects bot capability");
         check(GameContent.layouts(level,"../gpm_cq").isEmpty(),"invalid mode rejected");

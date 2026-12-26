@@ -196,12 +196,16 @@ void ScoreManager::updateStateMask(unsigned int* mask)
         *mask |= 0x80000000u;
 }
 
-// init - ELF 0x8107B30, 62 B. The argument is ignored: ScoreManager is a static, object-less
-// networkable. The four 164-byte records are deliberately not zeroed, as shipped.
+// Allocates four score snapshots once. The argument is ignored because scores replicate
+// without a world object.
 bool ScoreManager::init(void* /*object*/)
 {
     if (!m_scoreBuffer)
-        m_scoreBuffer = new unsigned char[0x290];
+    {
+        // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+        // ELF 08107B30, client 005C7800, dedicated 00566790 leave the compared payload unwritten.
+        m_scoreBuffer = new unsigned char[0x290]();
+    }
     return m_scoreBuffer != 0;
 }
 

@@ -167,6 +167,22 @@ int main(int argc,char** argv) {
             check(invoke("PlayerStats","getFavouriteName",{gameswf::as_value(kind)}).to_object()!=nullptr);
         }
     }
+    {
+        values[0]=2;
+        values.insert(values.end(),{2,5,8,2,3661,9,7,0,15});
+        career::invalidate();
+        auto guns=list("playerStats 7");check(count(guns)==2);
+        auto pistol=element(guns,1),knife=element(guns,2);
+        check(member(element(pistol,0),"id").to_number()==5 && member(element(knife,0),"id").to_number()==9);
+        check(element(pistol,2).to_tu_string()=="8" && element(pistol,3).to_tu_string()=="2");
+        check(element(pistol,4).to_tu_string()=="-" && element(pistol,5).to_tu_string()=="4.00");
+        check(element(pistol,6).to_tu_string()=="1:01:01" && element(knife,5).to_tu_string()=="-");
+        auto favourite=list("playerStats 14");check(count(favourite)==1);
+        check(element(element(favourite,1),1).to_tu_string()=="weapon_5");
+        check(invoke("PlayerStats","getFavouriteId",{gameswf::as_value(2)}).to_tu_string()=="5");
+        check(invoke("PlayerStats","getFavouriteTime",{gameswf::as_value(2)}).to_tu_string()=="1:01:01");
+        check(invoke("PlayerStats","getFavouriteName",{gameswf::as_value(2)}).to_object()!=nullptr);
+    }
     check(count(list("ranklist"))==0);
     auto badges=list("badges");check(count(badges)==1);
     auto badge=element(element(badges,1),0);

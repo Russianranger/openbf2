@@ -18,7 +18,9 @@ Activity and these Java methods:
 Snapshot version 1 has nine header integers: version, score, kills, deaths,
 completed rounds, retail rank ID, remaining unlock credits, owned unlock count,
 award count. Owned IDs follow, then `(award ID, level, earned Unix seconds)` triples.
-The parser bounds counts, validates values and rejects duplicate unlocks or awards.
+Version 2 retains those fields and adds a row count and up to 13 groups of
+`(BFHQ weapon slot, kills, deaths, whole seconds)`. The parser accepts both
+versions and rejects invalid counts, duplicate unlocks, awards and weapon slots.
 Java imports completed receipts before returning a snapshot. Native reads reuse
 the immutable snapshot until menu cache reset, player selection, a purchase, or a
 local match lifecycle refresh invalidates it. There is no per-frame database query.
@@ -41,7 +43,7 @@ the imported `awards.con` catalogue.
 
 Local overview rows show earned score and completed rounds; combat rows show
 kills, deaths and their per-round averages. These callbacks, rank names and
-unsupported favourites read typed local values before touching the retained
+favourite weapons read typed local values before touching the retained
 32-bit VC7.1 statistics image. That image's string and vector offsets cannot
 represent the ARM64 layouts. The offline path does not allocate or convert it.
 
@@ -53,6 +55,33 @@ name. Already owned items are omitted; purchases update the Java store and clear
 the menu cache. The kit page still shows ownership. Internet browser refresh,
 GameSpy availability polling, remote logos and Play Now do not run under this
 offline identity. The LAN browser remains available.
+
+## Weapon records from 0.1.7
+
+The game records the local soldier's active weapon on deployment, a weapon
+switch, revive or vehicle exit. Entering a vehicle, dying and completing the
+round stop the timer. A delayed kill counts for the weapon that caused it.
+A death to an enemy bot counts toward the weapon held at that moment.
+Scripts use the installed mod's weapon table and a small fallback for basic
+badge weapons. Unknown equipment contributes no guessed weapon history.
+
+The new Basic badges require five pistol kills, seven knife kills or five
+combined C4, claymore and anti-tank mine kills in one completed round against
+enemy bots. Hand grenades do not qualify for explosive ordnance.
+
+Version 3 receipts retain the round totals and award rows. Each weapon row
+contains a raw category, template name, kills, deaths and time held in
+milliseconds. SQLite commits weapon rows with the round and imports each
+receipt once, even after a retry. Versions 1 and 2 still import. Existing
+careers keep their scores, badges, purchased weapons and credits. Weapon
+records start at the upgrade.
+
+The launcher lists individual weapons. The in-game Weapons table uses the
+movie's slots. Raw knife ID 10 maps to slot 9, shock pads to slot 10, C4 and
+mines to slot 11, and hand grenades to slot 12. Held times are added before
+rounding to seconds. Favourite weapon uses the longest recorded category
+time. A dash means accuracy or a ratio is unavailable. No shots or hits are
+inferred from a kill.
 
 ## Validation
 
@@ -83,7 +112,7 @@ Add `--stock-mod /path/to/mods/bf2` to validate the actual `menu_server.zip` and
 `objects_server.zip` kit/weapon metadata. These private test inputs are extracted
 under the output directory. The real MenuTeamManager, XML parser and BFHQ catalogue
 then resolve all seven first-tier weapons and check the missing-description case.
-The BF2 1.50 data passes 91 native checks, including this optional path.
+The 0.1.6 validation with BF2 1.50 data passed 91 native checks including this optional path.
 
 This boundary test does not claim an Android Activity, real SQLite transaction,
 rendered retail menu, or hardware touch interaction. Those require their separate

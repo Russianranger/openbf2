@@ -606,6 +606,10 @@ void rasterizeCombatArea(hfe::geom::IMemeTexture* texture,
         // shipped sixteen-byte one; see IMemeTexture.h for why a std::vector cannot be used here.
         hfe::geom::IMemeTexture::CanvasPointSpan span = { 0, 0, 0, 0 };
         if (!canvas.empty()) {
+            // plotAndFill joins consecutive vertices. Close the boundary before copying
+            // into the separately owned Flash buffer (kr4uzi/OpenBF2 #85).
+            const auto first = canvas.front();
+            canvas.push_back(first);
             const std::size_t bytes =
                 canvas.size() * sizeof(hfe::geom::IMemeTexture::CanvasPoint);
             span.first = static_cast<float*>(std::malloc(bytes));   // engineFree's heap (native)

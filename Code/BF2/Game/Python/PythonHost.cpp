@@ -607,6 +607,25 @@ PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, const bool
     return result;
 }
 
+// buildArgs<IPlayer*, IObject*, IObject*> - ELF 0x81B0F60, BF2.exe 0x5A62D0, dedicated PE 0x553990.
+// Soldier::setActiveWeapon's PlayerChangeWeapon (event 6) arguments: player, previous weapon, new
+// weapon; a null object becomes None through wrapObject. Soldier::setActiveWeapon calls it at ELF
+// 0x81AE766, BF2.exe 0x5A93CD and PE 0x550DCD.
+PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, world::IObject* const& a2)
+{
+    if (!pythonHost()->isInitialized())
+        return PyRef();
+
+    PyObject* t = PyTuple_New(3);
+    PyTuple_SetItem(t, 0, to_py(a0));           // steals
+    PyTuple_SetItem(t, 1, to_py(a1));           // steals
+    PyTuple_SetItem(t, 2, to_py(a2));           // steals
+
+    PyRef result(t);
+    Py_DECREF(t);
+    return result;
+}
+
 // Builds a player-and-Boolean tuple for team-change callbacks. The Boolean is
 // represented as a Python integer.
 PyRef buildArgs(world::IPlayer* const& a0, const bool& a1)

@@ -7,6 +7,7 @@
 #include <sstream>                                      // drawCluster
 #include <vector>
 #include <cfloat>
+#include <memory>
 
 #include "../NavMesh/QuadTree.h"
 #include "../NavMesh/GTSDataOptimiser.h"
@@ -791,67 +792,82 @@ ClusterGraph::~ClusterGraph()
     clean();
 }
 
-// ELF 0x3142B0. Releases arrays and clears counts, but leaves four freed pointers unchanged.
-// Do not clean twice without repopulating those pointers; readFromFile assigns them
-// immediately after cleanup. Only the pointer at +0x24 is cleared.
+// [CHOSEN] Keep cleanup safe on a partial or rejected cluster import.
 void ClusterGraph::clean()
 {
     delete[] m_clusterPolygons;
+    m_clusterPolygons = nullptr;
     m_polygonCount = 0;
 
     delete[] m_clusters;
+    m_clusters = nullptr;
     m_numberOfClusters = 0;
 
     delete[] m_portals;
+    m_portals = nullptr;
     m_numberOfPortals = 0;
 
     delete[] m_tempMemberSizes;
     m_tempMemberSizes = 0;
 
     delete[] m_portalCosts;
+    m_portalCosts = nullptr;
     m_numberOfPortalCosts = 0;
 }
 
-// ELF 0x314830. Loads a version-5 cluster graph. Unsupported versions leave the existing graph unchanged.
-void ClusterGraph::readFromFile(io::File& file)
+// [CHOSEN] Adapt the B2BF #136 cluster diagnostics to imported v5 navigation
+// data. Check storage and cross-file bounds before publishing the island. No
+// assertions or traces run during AI ticks.
+namespace {
+template<class T>
+bool readRecords(io::File& file, std::unique_ptr<T[]>& records, unsigned int& count,
+                 unsigned int limit)
+{
+    if (!file.read(count) || count > limit) return false;
+    if (!count) return true;
+    const int size = file.getSize(), pos = file.getPosition();
+    if (pos < 0 || pos > size || count > static_cast<unsigned int>(size - pos) / sizeof(T))
+        return false;
+    records.reset(checkPointer(new T[count]));
+    const unsigned int bytes = count * sizeof(T);
+    return file.read(records.get(), bytes) == bytes;
+}
+}
+
+bool ClusterGraph::readFromFile(io::File& file, unsigned int treePolygons)
 {
     int version = 0;
-    file.read(version);
-
-    if (version == 5)
+    unsigned int nClusters, nPolygons, nPortals, nCosts;
+    std::unique_ptr<Cluster[]> clusters;
+    std::unique_ptr<unsigned int[]> polygons;
+    std::unique_ptr<ClusterPortal[]> portals;
+    std::unique_ptr<float[]> costs;
+    if (!file.read(version) || version != 5 ||
+        !readRecords(file, clusters, nClusters, 0xffffu) ||
+        !readRecords(file, polygons, nPolygons, treePolygons) ||
+        !readRecords(file, portals, nPortals, ~0u) ||
+        !readRecords(file, costs, nCosts, ~0u)) return false;
+    for (unsigned int i = 0; i < nClusters; ++i)
     {
-        clean();
-
-        file.read(m_numberOfClusters);
-        m_clusters = checkPointer(new Cluster[m_numberOfClusters]);
-        file.read(m_clusters, sizeof(Cluster) * m_numberOfClusters);
-
-        file.read(m_polygonCount);
-        m_clusterPolygons = checkPointer(new unsigned int[m_polygonCount]);
-        file.read(m_clusterPolygons, sizeof(unsigned int) * m_polygonCount);
-
-        file.read(m_numberOfPortals);
-        if (m_numberOfPortals)
-        {
-            m_portals = checkPointer(new ClusterPortal[m_numberOfPortals]);
-            file.read(m_portals, sizeof(ClusterPortal) * m_numberOfPortals);
-        }
-        else
-        {
-            m_portals = 0;
-        }
-
-        file.read(m_numberOfPortalCosts);
-        if (m_numberOfPortalCosts)
-        {
-            m_portalCosts = checkPointer(new float[m_numberOfPortalCosts]);
-            file.read(m_portalCosts, sizeof(float) * m_numberOfPortalCosts);
-        }
-        else
-        {
-            m_portalCosts = 0;
-        }
+        const Cluster& c = clusters[i];
+        if (c.m_numberOfPolygons && (c.m_firstPolygon >= nPolygons ||
+            c.m_numberOfPolygons > nPolygons - c.m_firstPolygon)) return false;
+        if (c.m_numberOfPortals && c.m_firstPortal + c.m_numberOfPortals > nPortals)
+            return false;
     }
+    for (unsigned int i = 0; i < nPolygons; ++i)
+        if (polygons[i] >= treePolygons) return false;
+
+    clean();
+    m_clusters = clusters.release();
+    m_numberOfClusters = nClusters;
+    m_clusterPolygons = polygons.release();
+    m_polygonCount = nPolygons;
+    m_portals = portals.release();
+    m_numberOfPortals = nPortals;
+    m_portalCosts = costs.release();
+    m_numberOfPortalCosts = nCosts;
+    return true;
 }
 
 // ELF 0x314E10. An out-of-range polygon dereferences null, as in retail.

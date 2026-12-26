@@ -4690,6 +4690,19 @@ static bool hostMapStrings(void* h, int mapId, vc71::string& key, vc71::string& 
     return true;
 }
 
+// Offline Android uses the typed host record end to end. The packed 32-bit
+// stats image cannot hold native ARM64 strings without overlapping fields.
+static int offlineFavouriteWeapon(const gameswf::fn_call& fn, std::string* duration = nullptr)
+{
+    if (fn.nargs < 1 || (int) fn.arg(0).to_number() != 2) return -1;
+    ISwiffHost* host = static_cast<ISwiffHost*>(asHost());
+    dice::hfe::SwiffPlayerStatsRecord rec;
+    if (!host || !host->getPlayerStatsRecord(career::profileId(), rec)
+        || rec.fwea < 0 || rec.fwea >= 13) return -1;
+    if (duration) *duration = rec.fweaTime;
+    return rec.fwea;
+}
+
 // sub_1005B260 - dice.bf2.PlayerStats.getFavouriteName(kind): with the stats fetched, a dice String
 // object holding the localised favourite - kind 0 kit, 1 vehicle, 2 weapon (the tables above by the
 // record's index; index -1 gives the single space the shipped seeds), 3 map (the map record's name,
@@ -4701,7 +4714,11 @@ void as_playerstats_getFavouriteName(const gameswf::fn_call& fn)
     SWF_AS_TRACE("as_playerstats_getFavouriteName");
     if (career::active())
     {
-        fn.result->set_as_object_interface(gameswf::create_dice_string_object(swiffUtf16(L" "), 1));
+        const int id = offlineFavouriteWeapon(fn);
+        HostWide text(L" ");
+        if (id >= 0) hostLocalise(static_cast<ISwiffHost*>(asHost()), kFavouriteWeaponKeys[id], text);
+        fn.result->set_as_object_interface(gameswf::create_dice_string_object(
+            swiffUtf16(text.c_str()), (int) text.size()));
         return;
     }
     void* h = asHost();
@@ -4741,7 +4758,10 @@ void as_playerstats_getFavouriteId(const gameswf::fn_call& fn)
     if (career::active())
     {
         const int kind = fn.nargs >= 1 ? (int) fn.arg(0).to_number() : -1;
-        fn.result->set_tu_string(tu_string(kind >= 0 && kind < 3 ? "-1" : ""));
+        const int id = offlineFavouriteWeapon(fn);
+        char number[16];
+        ::snprintf(number, sizeof(number), "%d", id);
+        fn.result->set_tu_string(tu_string(kind >= 0 && kind < 3 ? number : ""));
         return;
     }
     void* h = asHost();
@@ -4768,7 +4788,13 @@ void as_playerstats_getFavouriteId(const gameswf::fn_call& fn)
 void as_playerstats_getFavouriteTime(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_playerstats_getFavouriteTime");
-    if (career::active()) { fn.result->set_tu_string(tu_string("-")); return; }
+    if (career::active())
+    {
+        std::string duration("-");
+        offlineFavouriteWeapon(fn, &duration);
+        fn.result->set_tu_string(tu_string(duration.c_str()));
+        return;
+    }
     void* h = asHost();
     PlayerStatsRecord* rec = new PlayerStatsRecord();
     if (!fetchPlayerStats(h, *rec)) { fn.result->set_double(0.0); delete rec; return; }
@@ -4923,6 +4949,36 @@ static void listPlayerStats(const gameswf::fn_call& fn, ListResult& r, ListHost 
             ::snprintf(value, sizeof(value), "%.2f", state.rounds > 0 ? double(state.deaths) / state.rounds : 0.0);
             r.pushNarrow(value);
             total = 4;
+        }
+        else if (haveState && (which == 7 || which == 14) && h)
+        {
+            dice::hfe::SwiffPlayerStatsRecord stats;
+            if (h->getPlayerStatsRecord(career::profileId(), stats))
+            {
+                if (which == 7)
+                {
+                    for (const auto& row : state.weapons)
+                    {
+                        const auto& weapon = stats.weapons[row.category];
+                        labels.label(row.category, kFavouriteWeaponKeys[row.category]);
+                        r.pushInt(weapon.kills);
+                        r.pushInt(weapon.deaths);
+                        r.pushNarrow("-"); // Shots and hits are unavailable.
+                        r.pushNarrow(weapon.kd.c_str());
+                        r.pushNarrow(weapon.time.c_str());
+                        ++total;
+                    }
+                }
+                else if (stats.fwea >= 0)
+                {
+                    char key[32];
+                    ::snprintf(key, sizeof(key), "weapon_%d", stats.fwea);
+                    r.beginRow(stats.fwea);
+                    r.pushNarrow(key);
+                    r.pushNarrow(stats.fweaTime.c_str());
+                    total = 1;
+                }
+            }
         }
         r.setTotalCount(total);
         fn.result->set_as_object_interface(r.arr.get_ptr());

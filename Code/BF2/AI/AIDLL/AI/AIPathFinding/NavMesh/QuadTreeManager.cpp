@@ -132,17 +132,13 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
                           static_cast<io::FileAccess>(0), 0))
         return;
 
-    quadTreeFile.read(m_treeCount);
-    if (m_treeCount > 1)
+    // [CHOSEN] The loader supports one island per tree. A mismatched custom
+    // pack should fail this load without terminating the entire Android app.
+    if (!quadTreeFile.read(m_treeCount) || m_treeCount != 1)
     {
-        // [PLATFORM] ELF: signed `cmp edi, 1 / jg` at 0x30AF0A, `call abort` at 0x30B385. PE: signed
-        // `cmp [ebx], 2 / jl` at , `int 3` at - which falls through into the
-        // island loop if a debugger resumes it.
-#if defined(_MSC_VER)
-        __debugbreak();
-#else
-        std::abort();
-#endif
+        std::cerr << "[AI-NAV] Unsupported island count in " << name << ".qtr\n";
+        m_treeCount = 0;
+        return;
     }
 
     for (unsigned int island = 0; island < static_cast<unsigned int>(m_treeCount); ++island)
@@ -151,18 +147,17 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
         quadTree->readFromFile(quadTreeFile);
 
         ClusterGraph* const clusterGraph = checkPointer(new ClusterGraph);
-        clusterGraph->readFromFile(clusterFile);
+        if (!clusterGraph->readFromFile(clusterFile, quadTree->m_numberOfPolygons))
+        {
+            std::cerr << "[AI-NAV] Incompatible or truncated cluster data for " << name << "\n";
+            delete clusterGraph;
+            delete quadTree;
+            destroyQuadTrees();
+            m_treeCount = 0;
+            return;
+        }
 
         m_quadTrees.push_back(std::make_pair(quadTree, clusterGraph));
-    }
-
-    for (unsigned int island = 0; island < static_cast<unsigned int>(m_treeCount); ++island)
-    {
-        for (unsigned short cluster = 0;
-             cluster < m_quadTrees[island].second->getNumberOfClusters();
-             ++cluster)
-        {
-        }
     }
 
     clusterFile.close();

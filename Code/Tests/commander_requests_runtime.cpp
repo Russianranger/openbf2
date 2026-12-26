@@ -391,12 +391,12 @@ int main()
     squad.m_leaderPlayerId = -1;
     manager.issueRequest(2, 3, request, false);
     check(trace == "B", "leaderless squad has no AI request");
-    // The shipped local dispatch passes -1; the asset event compares its low byte
-    // against the full commander ID. Do not silently turn that into an authorization bypass.
+    // Only local AI dispatch can use an empty commander slot on a listen server.
     UAVEvent uav(123, 678, 2, false);
     trace.clear();
     uav.executeServer(-1);
-    check(trace.empty(), "empty commander (-1) differs from local sender byte 255");
+    check(trace == (DEDICATED ? "" : "U"), "local UAV authorization by image");
+    trace.clear();
     manager.commander = 11;
     uav.executeServer(11);
     check(trace == "U", "assigned commander can launch UAV");
@@ -414,9 +414,10 @@ int main()
             for (int type = 0; type < 4; ++type) {
                 const int before = authorized[type];
                 requests[type]->executeServer(sender);
-                const bool expected = commander == static_cast<unsigned char>(sender);
+                const bool expected = commander == static_cast<unsigned char>(sender) ||
+                    (!DEDICATED && commander == -1 && sender == -1 && type != 2);
                 check(authorized[type] - before == (expected ? 1 : 0),
-                      "retail authorization compares full commander with sender byte");
+                      "human authorization and local AI asset scope");
             }
         }
     }

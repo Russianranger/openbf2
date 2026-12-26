@@ -2544,6 +2544,8 @@ void Soldier::setActiveWeapon(IObject* weapon, int slot)
         if (gameLogic->isServer() && getOccupingPlayer())
         {
             IPlayer* const player = getOccupingPlayer();
+            // buildArgs<IPlayer*, IObject*, IObject*>: ELF call 0x81AE766 to 0x81B0F60,
+            // BF2.exe 0x5A93CD to 0x5A62D0, dedicated PE 0x550DCD to 0x553990.
             python::PyRef args = python::buildArgs(player, m_activeWeapons[slot], weapon);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(6), args.get());   // PlayerChangeWeapon
         }

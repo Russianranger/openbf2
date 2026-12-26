@@ -1,3 +1,4 @@
+#include "CommanderRequest.h"
 #include "SupplyDropEvent.h"
 
 #include "../../Core/IBase.h"
@@ -38,8 +39,8 @@ int SupplyDropEvent::getType() const
     return GESupplyDrop;
 }
 
-// Requests supply drop only for the commander. Missing managers or rejected
-// requests still return true. Commander ID and team comparisons use their low bytes.
+// Supply requests use the shared commander and local AI gate. Missing
+// managers and rejected requests still return true.
 bool SupplyDropEvent::executeServer(int connectionId)
 {
     if (!squadManager)
@@ -47,8 +48,7 @@ bool SupplyDropEvent::executeServer(int connectionId)
 
     const int team = static_cast<unsigned char>(m_team);              // byte of a 32-bit field
 
-    if (squadManagerIface()->getCommander(team)                       // +0x70
-            != static_cast<unsigned char>(connectionId))              // byte-truncated
+    if (!acceptsCommanderRequest(squadManagerIface()->getCommander(team), connectionId, true))
         return true;
 
     world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), m_position);

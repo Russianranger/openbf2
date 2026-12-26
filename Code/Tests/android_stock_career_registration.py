@@ -109,7 +109,7 @@ def main(apk, server, ndk, android, qemu):
                         "./driver"], cwd=work, check=True, timeout=30)
         assert (work / "career/registered").read_text().strip() == "stock-probe"
         rows = [p.read_text().splitlines() for p in receipts.glob("*.round")]
-        assert len(rows) == 1 and len(rows[0]) == 2 and rows[0][0] == "2 162 8 1"
+        assert len(rows) == 1 and len(rows[0]) == 2 and rows[0][0] == "3 162 8 1"
         award, award_id, level, when = rows[0][1].split()
         assert (award, award_id, level) == ("A", "1031119", "1") and int(when) > 0
         print("APK career hook, stock scoring/co-op registration, local badge delivery and single committed round passed.")

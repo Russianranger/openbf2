@@ -1704,6 +1704,13 @@ void ResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float
                 if (!collisionFound)
                     continue;
 
+                // Tree contacts push only horizontally: the box-entry normal loses its vertical
+                // component before it is normalized, so an entry through the box's top or bottom
+                // face becomes the zero vector. ELF 0x83668B0 stores 0 to normal.y after
+                // LocalBoundingBox::intersectRay (its g_drawCollisionLines arm only builds debug
+                // line vectors); BF2.exe 0x6E8B14 and dedicated PE 0x69CCCF do the same before
+                // their normalize call.
+                normal.y = 0.0f;
                 collisionNormalize(normal);
                 normal.x = -normal.x;
                 normal.y = -normal.y;
