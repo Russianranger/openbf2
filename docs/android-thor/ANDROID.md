@@ -1,10 +1,14 @@
 # OpenBF2 for the AYN Thor
 
-The ARM64 test application combines the Android SDL/Vulkan client from mackillerGR with kr4uzi's Battlefield 2 1.50 bot implementation. The package is `io.github.russianranger.openbf2`. Setup requires a complete, installed Battlefield 2 1.50 game-data folder. The APK includes the engine and support libraries. Bring the game content from your own installation.
+The ARM64 preview combines the Android SDL/Vulkan client from mackillerGR with kr4uzi's Battlefield 2 1.50 bot implementation and an optional Project Reality 1.9 client based on sami16kazah's Android port. The package is `io.github.russianranger.openbf2`. Bring your own game files for the mode you want to play.
 
 ## Update an existing installation
 
-Install the 0.1.9 test build (version code 10) over 0.1.8 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
+Install the 0.2.0 preview (version code 11) over a signed Thor build through 0.1.9. Keep the existing installation to preserve imported files and the private Offline career database. Android normally blocks a downgrade to 0.1.9.
+
+## Play Project Reality
+
+Open **Deployment → Project Reality → Import PR or add maps**. Choose your installed PR 1.9 folder or the folder containing the complete multipart installer. Select a co-op map and layer and deploy. Start with 15 bots and 50% skill. PR uses separate profiles and does not award BFHQ progress. See the [PR controller and testing guide](https://github.com/Russianranger/openbf2/blob/android-engine-pr/docs/android-thor/REALITY.md).
 
 ## Play an offline round
 
@@ -21,7 +25,7 @@ The [controller guide](https://github.com/Russianranger/openbf2/blob/android-eng
 
 ## Build and sign
 
-Use a Linux x86-64 host, Git, Python 3, Make, CMake, Ninja, JDK 17 or 21, Android SDK platform 35, build-tools 35.0.0, and NDK r28c. Set `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. The first build fetches the pinned SDL, adrenotools, DXVK headers and FFmpeg sources. Run from the repository root.
+Use a Linux x86-64 host, Git, Python 3, Make, CMake, Ninja, JDK 17 or 21, Android SDK platform 35, build-tools 35.0.0, and NDK r28c. Set `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. The PR step also uses SPIR-V headers, Perl, curl, patch and pkg-config. Use a build path without spaces. The first build fetches the pinned engine and dependencies. Run from the repository root.
 
 ```sh
 android/build_thor.sh \

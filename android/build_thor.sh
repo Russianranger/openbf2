@@ -18,4 +18,6 @@ BF2_NATIVE_HOST_ONLY=0 "$port/android/build_native_client.sh" "$build/client"
 make -f "$root/android/aidll/Makefile" -j"$jobs" SOURCE_ROOT="$port" OUT="$build/ai" all
 strip="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 "$strip" --strip-unneeded -o "$build/client/arm64-v8a/libaidll.so" "$build/ai/libaidll.so"
-python3 "$port/android/thor/tools/build_apk.py" --native-dir "$build/client/arm64-v8a" "$@"
+bash "$port/android/reality/build.sh" "$build/reality"
+python3 "$port/android/thor/tools/build_apk.py" --native-dir "$build/client/arm64-v8a" \
+    --reality "$build/reality/out/thor" "$@"
