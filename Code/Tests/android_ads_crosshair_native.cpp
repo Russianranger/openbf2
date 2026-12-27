@@ -63,6 +63,13 @@ struct WeaponTemplate : GenericFireArmTemplate {
 struct Weapon : GenericFireArm {
     explicit Weapon(const GenericFireArmTemplate* objectTemplate) : GenericFireArm(objectTemplate) {}
     int zoom = 0;
+    int rounds = 17, capacity = 30, magazines = 5, maxMags = 6;
+    float reload = 0;
+    int getMag0Size() override { return rounds; }
+    int getMagSize() override { return capacity; }
+    int getCurrentNrOfMags() const override { return magazines; }
+    int getMaxNrOfMags() const override { return maxMags; }
+    float getTotalReloadTimeLeftInPercent() const override { return reload; }
     int getZoom() override { return zoom; }
 };
 struct LocalPlayer : PlayerBoundary {
@@ -150,6 +157,24 @@ struct HudAmmoFixture {
         LocalPlayer player;
         player.soldier = soldier;
         players.local = &player;
+        const auto loaded = 17ull | (30ull<<16) | (4ull<<32) | (1ull<<48);
+        check(HudAmmo::androidAmmo(soldier,soldier)==loaded, "active rifle shows rounds and four spare mags");
+        check(!HudAmmo::androidAmmo(vehicle,soldier), "unarmed vehicle hides soldier ammo");
+        vehicleHudTemplate->setUseChildHud(true);
+        check(HudAmmo::androidAmmo(vehicle,soldier)==loaded, "vehicle authored to use soldier HUD");
+        vehicleHudTemplate->setUseChildHud(false);
+        weapon->rounds=0;weapon->magazines=1;weapon->reload=.8f;
+        check(HudAmmo::androidAmmo(soldier,soldier)==((30ull<<16)|(1ull<<48)|(1ull<<50)),
+            "empty during reload still shows zero remaining");
+        weapon->reload=0;weapon->maxMags=-1;
+        check(HudAmmo::androidAmmo(soldier,soldier)==((30ull<<16)|(1ull<<49)), "unlimited reserve");
+        scopeTemplate->setShowClips(false);
+        check(HudAmmo::androidAmmo(soldier,soldier)==(30ull<<16), "hidden spare magazines");
+        scopeTemplate->setShowClips(true);scopeTemplate->setShowAmmo(false);
+        check(!HudAmmo::androidAmmo(soldier,soldier), "hidden by weapon HUD");
+        scopeTemplate->setShowAmmo(true);weapon->capacity=-1;
+        check(!HudAmmo::androidAmmo(soldier,soldier), "unmetered weapon hides the counter");
+        weapon->rounds=17;weapon->capacity=30;weapon->magazines=5;weapon->maxMags=6;
         ammo.m_field0e9 = true;
         ammo.m_field0fc = .5f;
         ammo.updateInfantryCrosshair(soldier, kit);
@@ -184,6 +209,7 @@ struct HudAmmoFixture {
         weapon->zoom = 1;
         ammo.updateInfantryCrosshair(soldier, kit);
         control.active = nullptr;
+        check(!HudAmmo::androidAmmo(soldier,soldier), "cleared when switching away from a weapon");
         ammo.updateInfantryCrosshair(soldier, kit);
         check(ammo.m_field0e8, "native missing weapon does not retain previous zoom");
         kitHudTemplate->setShowCrossHair(false);
@@ -212,5 +238,5 @@ struct HudAmmoFixture {
 int main()
 {
     dice::hfe::hud::HudAmmoFixture::run();
-    std::printf("Native ADS HUD and optic selection: %d checks passed\n", checks);
+    std::printf("Native ammo, ADS HUD and optic selection: %d checks passed\n", checks);
 }

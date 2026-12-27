@@ -59,6 +59,7 @@ public class TouchOverlay extends View {
     }
     public void setInputActive(boolean active) {
         inputActive = active;
+        if (!active) ammo.update(0);
         removeCallbacks(watch);
         if (active && isAttachedToWindow()) post(watch);
         else releaseAll();
@@ -96,14 +97,17 @@ public class TouchOverlay extends View {
     };
     static native boolean menuShown();
     private static native void toggleKeyboard();
+    private final AmmoReadout ammo = new AmmoReadout();
+    private boolean showAmmo() { return inputActive && phase == AndroidUiState.GAME && !pointerMode(); }
     private final Runnable watch = new Runnable() {
         @Override public void run() {
             if (!inputActive || !isAttachedToWindow()) return;
             refreshMode();
             boolean cursor = controllerCursorVisible();
-            if (cursor || cursorWasVisible) invalidate();
+            boolean changed = ammo.update(showAmmo() ? GameplayActions.ammo() : 0);
+            if (changed || cursor || cursorWasVisible) invalidate();
             cursorWasVisible = cursor;
-            postDelayed(this, cursor ? 16 : 250);
+            postDelayed(this, cursor ? 16 : (showAmmo() ? 50 : 250));
         }
     };
     private void refreshMode() {
@@ -266,6 +270,7 @@ public class TouchOverlay extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (showAmmo()) ammo.draw(c, getWidth(), getHeight());
         drawTouchControls(c);
         drawControllerCursor(c);
     }

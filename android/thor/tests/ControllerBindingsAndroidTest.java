@@ -31,6 +31,25 @@ import static org.junit.Assert.*;
 @Config(sdk=33,manifest=Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class ControllerBindingsAndroidTest {
+    @Test public void upgradeAddsOnlyFreeDirectionsAndHonorsRemoval() throws Exception {
+        Context context=RuntimeEnvironment.getApplication();
+        File saved=new File(context.getFilesDir(),"controller-bindings.json");
+        ControllerBindings legacy=ControllerBindings.defaults();
+        legacy.remove(KeyEvent.KEYCODE_DPAD_UP);legacy.remove(KeyEvent.KEYCODE_DPAD_LEFT);
+        legacy.set(new ControllerBindings.Binding(KeyEvent.KEYCODE_DPAD_LEFT,ControllerBindings.Action.MAP,ControllerBindings.Action.RELOAD));
+        Files.write(saved.toPath(),new org.json.JSONObject(legacy.signature()).put("format",1).toString().getBytes(StandardCharsets.UTF_8));
+        ControllerBindings upgraded=ControllerBindings.load(context);
+        assertEquals(ControllerBindings.Action.MAP,upgraded.get(KeyEvent.KEYCODE_DPAD_LEFT).tap);
+        assertEquals(ControllerBindings.Action.RELOAD,upgraded.get(KeyEvent.KEYCODE_DPAD_LEFT).hold);
+        assertEquals(ControllerBindings.Action.SPAWN,upgraded.get(KeyEvent.KEYCODE_DPAD_UP).tap);
+        upgraded.remove(KeyEvent.KEYCODE_DPAD_UP);upgraded.save(context);
+        assertNull(ControllerBindings.load(context).get(KeyEvent.KEYCODE_DPAD_UP));
+        legacy.remove(KeyEvent.KEYCODE_DPAD_LEFT);
+        legacy.set(new ControllerBindings.Binding(KeyEvent.KEYCODE_BUTTON_X,ControllerBindings.Action.USE,ControllerBindings.Action.SQUAD));
+        Files.write(saved.toPath(),new org.json.JSONObject(legacy.signature()).put("format",1).toString().getBytes(StandardCharsets.UTF_8));
+        assertNull(ControllerBindings.load(context).get(KeyEvent.KEYCODE_DPAD_LEFT));
+    }
+
     @Test public void atomicPersistenceUniqueKeysAndInvalidSettings() throws Exception {
         Context c=RuntimeEnvironment.getApplication();
         ControllerBindings before=ControllerBindings.load(c);
@@ -143,6 +162,9 @@ public class ControllerBindingsAndroidTest {
         ControllerBindingsActivity a=owner.get(); AlertDialog capture=capture(a);
         MotionEvent down=motion(0,-1);capture.dispatchGenericMotionEvent(down);down.recycle();assertTrue(capture.isShowing());
         MotionEvent up=motion(0,0);capture.dispatchGenericMotionEvent(up);up.recycle();assertFalse(capture.isShowing());
+        AlertDialog collision=latest();
+        collision.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         AlertDialog editor=latest();setTap(editor,ControllerBindings.Action.WEAPON_1);editor.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         assertEquals(ControllerBindings.Action.WEAPON_1,ControllerBindings.load(a).get(KeyEvent.KEYCODE_DPAD_LEFT).tap);
         owner.pause().stop().destroy();

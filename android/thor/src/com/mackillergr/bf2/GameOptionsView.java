@@ -20,6 +20,8 @@ import java.util.ArrayList;
 final class GameOptionsView extends FrameLayout {
     interface Actions {
         void opened(boolean open);
+        default boolean matchMenusAvailable() { return false; }
+        default void toggleMatchMenu(ControllerBindings.Action action) { }
         void exportLogs();
         void launcher();
     }
@@ -91,6 +93,10 @@ final class GameOptionsView extends FrameLayout {
         note.setPadding(0, 0, 0, dp(14));
         content.addView(note);
         returnButton = action(content, "Return to game", () -> setOpen(false));
+        if (actions.matchMenusAvailable()) {
+            action(content, "Spawn / kit selection", () -> matchMenu(ControllerBindings.Action.SPAWN));
+            action(content, "Squad / commander", () -> matchMenu(ControllerBindings.Action.SQUAD));
+        }
         action(content, "Export logs", actions::exportLogs);
         action(content, "Return to launcher", actions::launcher);
         TextView hint = label("D-pad + A · right stick + RT · B to return", 11, 0xffa4aaa8, false);
@@ -108,7 +114,7 @@ final class GameOptionsView extends FrameLayout {
 
     private LayoutParams cardLayout() {
         int width = Math.min(dp(420), Math.max(dp(220), getWidth() - dp(40)));
-        int height = Math.min(dp(358), Math.max(dp(120), getHeight() - dp(32)));
+        int height = Math.min(dp(choices.size() > 3 ? 460 : 358), Math.max(dp(120), getHeight() - dp(24)));
         return new LayoutParams(width, height, Gravity.CENTER);
     }
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
@@ -120,6 +126,10 @@ final class GameOptionsView extends FrameLayout {
         text.setText(value); text.setTextSize(sp); text.setTextColor(color);
         if (bold) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return text;
+    }
+    private void matchMenu(ControllerBindings.Action action) {
+        setOpen(false);
+        actions.toggleMatchMenu(action);
     }
     private Button action(LinearLayout parent, String title, Runnable action) {
         Button button = new Button(getContext()) {

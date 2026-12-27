@@ -210,6 +210,28 @@ public class HandheldInputRuntimeTest {
         trigger(0);trigger(.9f);assertEquals(java.util.Arrays.asList("FIRE+"),actions);
         pad.setInputActive(false);assertEquals(java.util.Arrays.asList("FIRE+","FIRE-"),actions);
     }
+    @Test public void menuShortcutsUseOneDirectionAndSurviveDeath() throws Exception {
+        ControllerBindings config=ControllerBindings.defaults();
+        config.set(new ControllerBindings.Binding(KeyEvent.KEYCODE_DPAD_RIGHT,ControllerBindings.Action.MAP,ControllerBindings.Action.NONE));
+        config.save(activity);pad.setInputActive(false);pad.setInputActive(true);
+        menu=false;nativeState=0x51;pad.cursorVisible();
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_Y,-1);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_Y,0);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,1);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,0);
+        assertEquals(java.util.Arrays.asList("SPAWN+","SPAWN-","MAP+","MAP-"),actions);
+        actions.clear();menu=true;nativeState=0x140;pad.cursorVisible();
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,-1);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,0);
+        button(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP,InputDevice.SOURCE_GAMEPAD);
+        button(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_UP,InputDevice.SOURCE_GAMEPAD);
+        assertEquals(java.util.Arrays.asList("SQUAD+","SQUAD-","SPAWN+","SPAWN-"),actions);
+        actions.clear();nativeState=0x200;pad.cursorVisible();
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,-1);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,0);
+        pad.toggleMatchMenu(ControllerBindings.Action.SPAWN);
+        assertTrue(actions.isEmpty());
+    }
     @Test public void savedKeyboardHatTriggerActionsAndDuplicateReports() throws Exception {
         ControllerBindings config=ControllerBindings.defaults();
         config.set(new ControllerBindings.Binding(KeyEvent.KEYCODE_Q,ControllerBindings.Action.WEAPON_NEXT,ControllerBindings.Action.NONE));

@@ -1,6 +1,9 @@
 // Weapon status and ammunition display.
 #include "Core/X87Emu.h"
 #include "HudAmmo.h"
+#if defined(__ANDROID__)
+#include "../PortShim/AndroidAmmo.h"
+#endif
 #include "HudWidescreen.h"
 #if !DEDICATED
 #include "BF2HudManager.h"
@@ -343,6 +346,36 @@ void HudAmmo::updateFlares(world::IObject* object)
             m_field184 = weapon->isReloading() || !weapon->isReadyToUseFire();
     }
 }
+
+#if defined(__ANDROID__)
+// [CHOSEN, not recovered] Read the same primary channel as updateWeapon. No
+// dependency on the bottom-right widget animation or its cached reload text.
+std::uint64_t HudAmmo::androidAmmo(world::IObject* vehicle, world::IObject* soldier)
+{
+    using namespace world;
+    if (!vehicle) return 0;
+    IPlayerControlObject* control = findControlParent(vehicle);
+    IObject* active = control ? control->getActiveWeapon(0) : nullptr;
+    if (!active && vehicle != soldier && vehicle->m_vehicleHudComponent) {
+        auto* hud = static_cast<IVehicleHudComp*>(vehicle->m_vehicleHudComponent);
+        if (hud->getHudInfo()->useChildHud) {
+            control = findControlParent(soldier);
+            active = control ? control->getActiveWeapon(0) : nullptr;
+        }
+    }
+    if (!active || (active->getFlags() & IObject::OFIsDisabled)) return 0;
+    auto* weapon = static_cast<IWeaponObject*>(active->queryInterface(IID_IWeaponObject));
+    if (!weapon) return 0;
+    auto* component = static_cast<IWeaponHudComp*>(active->m_weaponHudComponent);
+    const auto* info = component ? component->getHudInfo() : nullptr;
+    if (info && (!info->showInfo || !info->showAmmo)) return 0;
+    const int capacity = weapon->getMagSize();
+    if (capacity <= 0) return 0;
+    return androidcontrols::ammoSnapshot(weapon->getMag0Size(), capacity,
+        weapon->getCurrentNrOfMags(), weapon->getMaxNrOfMags(),
+        !info || (info->hasMag && info->showClips), weapon->getTotalReloadTimeLeftInPercent() > 0.0f);
+}
+#endif
 
 // Updates HUD state for the active weapon.
 void HudAmmo::updateWeapon(world::IObject* vehicle)

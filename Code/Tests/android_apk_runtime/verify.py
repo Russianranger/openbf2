@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -181,6 +182,32 @@ def run_check(name, commands):
     print(f"{name}: {'PASS' if code == 0 else 'FAIL'} ({code})", flush=True)
 
 
+controls = out / "controls"
+run_check(
+    "native-controls",
+    [
+        ["bash", source / "Code/Tests/android_action_mapping_runtime.sh", libs, controls],
+        [args.runner, controls / "android-action-mapping"],
+        [compiler, "-std=c++14", "-I" + str(source / "Code/BF2"),
+         source / "Code/Tests/android_action_state_runtime.cpp", "-o", controls / "state"],
+        [args.runner, controls / "state"],
+    ],
+)
+bf = source / "Code/BF2"
+run_check(
+    "packaged-match-menus",
+    [
+        [
+            compiler, "-std=c++14", "-DDEDICATED=0", "-DBF2_PLUGIN_ABI_NATIVE=1", "-D_LINUX",
+            "-include", bf / "Core/BuildConfig.h", "-include", bf / "Core/PlatformCompat.h",
+            "-I" + str(bf), "-I" + str(bf / "PortShim"),
+            source / "Code/Tests/android_match_menus.cpp",
+            "-nostdlib++", "-L" + str(libs), "-lmain", "-lc++_shared", "-lSDL3",
+            "-Wl,-rpath-link," + str(libs), "-o", controls / "match-menus",
+        ],
+        [args.runner, controls / "match-menus"],
+    ],
+)
 ads = out / "ads"
 run_check(
     "native-ads",
@@ -258,6 +285,24 @@ run_check(
         [args.runner, out / "plugins"],
     ],
 )
+if args.renderer_build:
+    # Compile with the renderer's actual portable layouts and DXVK headers.
+    commands = subprocess.check_output(
+        ["ninja", "-C", args.renderer_build, "-t", "commands", "bf2_renddx9_portable"], text=True
+    )
+    line = next(line for line in commands.splitlines() if " -c " in line and line.endswith("/Geom/Terrain.cpp"))
+    flags = shlex.split(line.split(" -MD ", 1)[0])
+    run_check(
+        "packaged-terrain-cleanup",
+        [
+            flags + [
+                Path(__file__).with_name("terrain_cleanup.cpp"),
+                "-nostdlib++", "-L" + str(libs), "-Wl,-rpath-link," + str(libs),
+                "-lRendDX9", "-lmain", "-lc++_shared", "-o", out / "terrain-cleanup",
+            ],
+            [args.runner, out / "terrain-cleanup"],
+        ],
+    )
 if args.stock_objects:
     assert (
         args.host_build and args.renderer_build

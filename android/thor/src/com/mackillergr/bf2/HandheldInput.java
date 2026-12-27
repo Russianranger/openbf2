@@ -21,7 +21,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final TapHoldBindings gameplay;
     private ControllerBindings bindings;
-    private boolean inputActive = true, blockRt, blockLt, closed, textInput;
+    private boolean inputActive = true, blockRt, blockLt, closed, textInput, matchMenus;
     private int lifeEpoch = -1;
     private boolean forwardedLeftCtrl, forwardedRightCtrl;
     private int width, height;
@@ -112,6 +112,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
     private void syncMode() {
         int nativeState=GameplayActions.state();
         textInput=(nativeState & 128)!=0;
+        matchMenus=GameplayActions.matchMenus(nativeState);
         int epoch = nativeState >>> 8;
         if (lifeEpoch != epoch) {
             releaseModifiers();
@@ -161,6 +162,22 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         } else if (down) SDLActivity.onNativeKeyDown(key);
         else SDLActivity.onNativeKeyUp(key);
     }
+    private boolean matchShortcut(int code) {
+        // Always preserve trigger mouse clicks while using the pointer.
+        if (!matchMenus || code == KeyEvent.KEYCODE_BUTTON_R2 || code == KeyEvent.KEYCODE_BUTTON_L2) return false;
+        ControllerBindings.Binding b = bindings.get(code);
+        return b != null && (matchAction(b.tap) || matchAction(b.hold));
+    }
+    private static boolean matchAction(ControllerBindings.Action action) {
+        return action == ControllerBindings.Action.SPAWN || action == ControllerBindings.Action.SQUAD;
+    }
+    void toggleMatchMenu(ControllerBindings.Action action) {
+        if (!inputActive || !matchAction(action)) return;
+        syncMode(); // Finish releasing the gear panel's input before sending the edge.
+        if (!matchMenus) return;
+        GameplayActions.send(action, true);
+        GameplayActions.send(action, false);
+    }
     boolean key(KeyEvent e) {
         if (e.getAction() != KeyEvent.ACTION_DOWN && e.getAction() != KeyEvent.ACTION_UP) return false;
         final int code=e.getKeyCode();
@@ -197,7 +214,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         }
         if (code==KeyEvent.KEYCODE_BUTTON_R2 && blockRt) { if(!down)blockRt=false;return true; }
         if (code==KeyEvent.KEYCODE_BUTTON_L2 && blockLt) { if(!down)blockLt=false;return true; }
-        if (!menu || code==KeyEvent.KEYCODE_BUTTON_START || gameplay.roseControl(code)) {
+        if (!menu || code==KeyEvent.KEYCODE_BUTTON_START || gameplay.roseControl(code) || matchShortcut(code)) {
             if (!gameplay.assigned(code)) return false;
             if (accept(e.getDeviceId(),down)) gameplay.physical(code,TapHoldBindings.KEY,down);
             return true;
@@ -306,12 +323,12 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
     }
     private void hats(float x,float y) {
         gameplay.physical(KeyEvent.KEYCODE_DPAD_LEFT,TapHoldBindings.AXIS,x<-.5f);
-        gameplay.physical(KeyEvent.KEYCODE_DPAD_RIGHT,TapHoldBindings.AXIS,y<-.5f);
+        gameplay.physical(KeyEvent.KEYCODE_DPAD_RIGHT,TapHoldBindings.AXIS,x>.5f);
         gameplay.physical(KeyEvent.KEYCODE_DPAD_UP,TapHoldBindings.AXIS,y<-.5f);
         gameplay.physical(KeyEvent.KEYCODE_DPAD_DOWN,TapHoldBindings.AXIS,y>.5f);
     }
     private boolean menuHat(int code,boolean down) {
-        boolean rose=gameplay.roseControl(code);
+        boolean rose=gameplay.roseControl(code) || matchShortcut(code);
         if(rose)gameplay.physical(code,TapHoldBindings.AXIS,down);
         else gameplay.observe(code,TapHoldBindings.AXIS,down);
         return rose;

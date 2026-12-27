@@ -13,6 +13,8 @@
 #include "../Game/IGame.h"
 #include "../Core/Ids.h"
 #include "../Menu/BF2HudManager.h"
+#include "../Menu/HudAmmo.h"
+#include "../Game/IGameLogic.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../IO/Console/Console.h"
 #include <jni.h>
@@ -20,7 +22,8 @@
 extern "C" bool portablePointerMode();
 namespace androidcontrols {
 static ActionState state;
-void updateContext() {
+static std::atomic<std::uint64_t> ammo{0};
+static void refreshContext(bool frame) {
     using namespace dice::hfe;
     auto* player = game && world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
     auto* object = player ? player->getDefaultVehicle() : nullptr;
@@ -31,9 +34,17 @@ void updateContext() {
     if (infantry) pose = soldier->getIsNewPoseRequested() ? soldier->getRequestedPose() : soldier->getPose();
     const bool text = (io::mainConsole && io::mainConsole->getConsoleActive())
         || (hudManager && (hudManager->isChatActive() || hudManager->isSquadCreateActive() || hudManager->isSquadRenameActive()));
+    const bool pointer = portablePointerMode();
+    const bool match = !menuLogic && player && hudManager && gameLogic
+        && gameLogic->isLevelLoaded() && !game->isPlayingDemo();
     state.context(reinterpret_cast<std::uintptr_t>(object), alive ? (infantry ? 1 : 2) : 0,
-                  pose, portablePointerMode(), text, !menuLogic && portablePointerMode());
+                  pose, pointer, text, !menuLogic && pointer, match);
+    if (frame) {
+        const bool show = match && alive && !pointer && !text && !hudManager->isCommanderShown();
+        ammo.store(show ? hud::HudAmmo::androidAmmo(player->getVehicle(), object) : 0);
+    }
 }
+void updateContext() { refreshContext(true); }
 // Separate sampling from mapping so the named-action contract can be checked without a live scene.
 void applySample(const Sample& s, dice::hfe::io::PlayerInput& player, dice::hfe::io::GameInput& gameInput) {
     using namespace dice::hfe::io;
@@ -50,7 +61,7 @@ void applySample(const Sample& s, dice::hfe::io::PlayerInput& player, dice::hfe:
     for (int n = 0; n != 6; ++n) p(static_cast<PlayerInputMap>(PIWeaponSelect1 + n), edge(Weapon1 + n));
     p(PINextItem, edge(NextWeapon)); p(PIPrevItem, edge(PreviousWeapon));
     p(PIShowScoreBoard, down(Scoreboard)); g(GIShowScoreboard, down(Scoreboard));
-    g(GIMapSize, edge(Map)); g(GILeader, edge(Squad));
+    g(GIMapSize, edge(Map)); g(GILeader, edge(Squad)); g(GIEnter, edge(Spawn));
     g(GIRadioComm, down(CommRose)); g(GITacticalComm, down(TacticalRose));
     for (int n = 0; n != 3; ++n) p(static_cast<PlayerInputMap>(PIWeaponSelect7 + n), edge(Weapon7 + n));
     for (int n = 0; n != 8; ++n) p(static_cast<PlayerInputMap>(PIPositionSelect1 + n), edge(Seat1 + n));
@@ -61,7 +72,7 @@ void applySample(const Sample& s, dice::hfe::io::PlayerInput& player, dice::hfe:
     p(PICrouch, s.crouch); p(PILie, s.prone);
 }
 void apply(dice::hfe::io::PlayerInput& player, dice::hfe::io::GameInput& gameInput) {
-    updateContext();
+    refreshContext(false);
     applySample(state.sample(), player, gameInput);
 }
 }
@@ -70,6 +81,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_mackillergr_bf2_GameplayActions_nativ
 }
 extern "C" JNIEXPORT void JNICALL Java_com_mackillergr_bf2_GameplayActions_nativeReset(JNIEnv*, jclass) {
     androidcontrols::state.reset();
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_mackillergr_bf2_GameplayActions_nativeAmmo(JNIEnv*, jclass) {
+    return static_cast<jlong>(androidcontrols::ammo.load());
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_mackillergr_bf2_GameplayActions_nativeState(JNIEnv*, jclass) {
     return androidcontrols::state.snapshot();

@@ -40,11 +40,14 @@ public class GameOptionsRuntimeTest {
     }
     final List<String> events = new ArrayList<>();
     GameOptionsView options;
+    boolean inMatch;
     Activity activity;
     @Before public void setup() {
         activity=Robolectric.buildActivity(Activity.class).setup().get();
         options=new GameOptionsView(activity,new GameOptionsView.Actions() {
             public void opened(boolean open) { events.add("open:"+open); }
+            public boolean matchMenusAvailable() { return inMatch; }
+            public void toggleMatchMenu(ControllerBindings.Action action) { events.add(action.name()); }
             public void exportLogs() { events.add("export"); }
             public void launcher() { events.add("launcher"); }
         });
@@ -86,6 +89,18 @@ public class GameOptionsRuntimeTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertFalse(options.isOpen());
         assertEquals("Game options", gear.getContentDescription());
+    }
+    @Test public void matchActionsCloseGearBeforeSendingAndStayOutOfFrontEnd() {
+        options.setOpen(true);layout(1280,720);
+        assertNull(button(options,"Spawn / kit selection"));
+        assertNull(button(options,"Squad / commander"));
+        options.setOpen(false);inMatch=true;events.clear();
+        options.setOpen(true);layout(1280,720);
+        press(KeyEvent.KEYCODE_DPAD_DOWN);press(KeyEvent.KEYCODE_BUTTON_A);
+        assertEquals(java.util.Arrays.asList("open:true","open:false","SPAWN"),events);
+        events.clear();options.setOpen(true);layout(640,320);
+        button(options,"Squad / commander").performClick();
+        assertEquals(java.util.Arrays.asList("open:true","open:false","SQUAD"),events);
     }
     @Test public void openingStartReleaseDoesNotDismissAndFreshBackDoes() {
         options.setOpen(true);layout(1280,720);
@@ -136,6 +151,33 @@ public class GameOptionsRuntimeTest {
         write(new File(folder,"gear-closed.png"));
         options.setOpen(true);layout(1280,720);
         write(new File(folder,"gear-open.png"));
+        options.setOpen(false);inMatch=true;options.setOpen(true);layout(1280,720);
+        write(new File(folder,"gear-match.png"));
+    }
+    @Test public void liveAmmoIndependentOfButtonsAndHiddenInMenu() throws Exception {
+        TouchOverlay touch=new TouchOverlay(activity);
+        touch.layout(0,0,1920,1080);
+        touch.setInputActive(true);
+        touch.setControlsVisible(false);
+        org.robolectric.util.ReflectionHelpers.setField(touch,"phase",AndroidUiState.GAME);
+        AmmoReadout ammo=org.robolectric.util.ReflectionHelpers.getField(touch,"ammo");
+        Bitmap bitmap=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(bitmap);
+        touch.draw(canvas);
+        assertEquals(0,bitmap.getPixel(1800,1030));
+        long value=17L|(30L<<16)|(4L<<32)|(1L<<48);
+        assertTrue(ammo.update(value));assertFalse(ammo.update(value));
+        touch.draw(canvas);
+        assertNotEquals(0,bitmap.getPixel(1800,1030));
+        bitmap.eraseColor(0);
+        org.robolectric.util.ReflectionHelpers.setField(touch,"menu",true);
+        touch.draw(canvas);assertEquals(0,bitmap.getPixel(1800,1030));
+        org.robolectric.util.ReflectionHelpers.setField(touch,"menu",false);
+        ammo.update((30L<<16)|(1L<<48)|(1L<<50));
+        touch.draw(canvas);assertNotEquals(0,bitmap.getPixel(1800,1030));
+        bitmap.eraseColor(0);ammo.update(0);
+        touch.draw(canvas);assertEquals(0,bitmap.getPixel(1800,1030));
+        bitmap.recycle(); touch.setInputActive(false);
     }
     @Test public void rendersTouchControlsWithClearHudCorners() throws Exception {
         String folder=System.getProperty("bf2.preview");
@@ -151,6 +193,8 @@ public class GameOptionsRuntimeTest {
         frame.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY));
         frame.layout(0,0,1280,720);
         Bitmap bitmap=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
+        AmmoReadout ammo=org.robolectric.util.ReflectionHelpers.getField(touch,"ammo");
+        ammo.update(17L|(30L<<16)|(4L<<32)|(1L<<48));
         frame.draw(new Canvas(bitmap));
         try(FileOutputStream out=new FileOutputStream(new File(folder,"touch-controls.png"))){assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out));}
         bitmap.recycle();

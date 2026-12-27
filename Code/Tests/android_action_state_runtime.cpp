@@ -1,6 +1,7 @@
 // [TEMP] Tests the production Android intent state without fabricating a scene or player.
 #include "PortShim/AndroidActionState.h"
 #include <cstdio>
+#include <initializer_list>
 #include <cstdlib>
 using namespace androidcontrols;
 static unsigned checks=0;
@@ -74,5 +75,21 @@ int main() {
     check(empty(sample)&&(state.snapshot()&128),"text entry is published and suppresses gameplay");
     state.context(3,1,3,false);tap(state,CrouchToggle);sample=state.sample();
     check(!sample.crouch&&!sample.prone,"swimming never latches a future crouch");
+    for(int kind=0;kind<=2;++kind) for(bool pointer : {false,true}) {
+        state.context(8,kind,0,pointer,false,false,true);
+        check((state.snapshot()&64)!=0,"in-match shortcuts available");
+        tap(state,Spawn);tap(state,Squad);tap(state,Fire);tap(state,Reload);
+        sample=state.sample();
+        const auto menus=(1ull<<Spawn)|(1ull<<Squad);
+        check((sample.pressed&menus)==menus,"spawn and squad work across life and pointer states");
+        if(!kind||pointer)check(sample.pressed==menus,"menus do not allow gameplay actions through");
+        check(empty(state.sample()),"no repeated menu toggle");
+    }
+    state.context(8,1,0,true,true,false,true);
+    tap(state,Squad);tap(state,Spawn);
+    check(!(state.snapshot()&64)&&empty(state.sample()),"chat blocks shortcuts");
+    state.context(0,0,-1,true);
+    tap(state,Spawn);tap(state,Squad);
+    check(!(state.snapshot()&64)&&empty(state.sample()),"no shortcuts in front end");
     std::printf("android action state: %u checks passed\n",checks);
 }

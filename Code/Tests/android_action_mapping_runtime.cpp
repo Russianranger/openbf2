@@ -27,7 +27,7 @@ int main() {
         {Seat7,PIPositionSelect7,-1,false},{Seat8,PIPositionSelect8,-1,false},
         {NextWeapon,PINextItem,-1,false},{PreviousWeapon,PIPrevItem,-1,false},
         {Scoreboard,PIShowScoreBoard,GIShowScoreboard,true},{Map,-1,GIMapSize,false},
-        {Squad,-1,GILeader,false},{CommRose,-1,GIRadioComm,true},{TacticalRose,-1,GITacticalComm,true},
+        {Spawn,-1,GIEnter,false},{Squad,-1,GILeader,false},{CommRose,-1,GIRadioComm,true},{TacticalRose,-1,GITacticalComm,true},
         {DropKit,PIDrop,-1,false},{FireMode,PIToggleFireRate,-1,false},
         {MapZoom,-1,GIMapZoom,false},{Map3d,-1,GI3dMap,false},
         {ChatAll,-1,GISayAll,false},{ChatTeam,-1,GISayTeam,false},{ChatSquad,-1,GISaySquad,false}

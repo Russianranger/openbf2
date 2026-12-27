@@ -32,8 +32,8 @@ public final class ControllerBindingsActivity extends Activity {
         page.setPadding(dp(20),dp(14),dp(20),dp(16));
         TextView title = text("CONTROLLER BINDINGS", 24);
         title.setTextColor(GOLD); title.setTypeface(null, Typeface.BOLD); page.addView(title);
-        page.addView(text("Gameplay assignments · menu RT remains left click", 15));
-        page.addView(text("B defaults to tap for crouch / stand and hold for prone. A hold runs after 0.45 seconds without running the tap first. Holding Start always opens the controller menu.", 15));
+        page.addView(text("D-pad defaults · Up for spawn · Left for squad · RT clicks in menus", 15));
+        page.addView(text("Tap B to crouch or stand. Hold B for prone. Holds trigger after 0.45 seconds and skip the tap. Hold Start for field options.", 15));
         LinearLayout commands = new LinearLayout(this);
         commands.addView(button("Add a button or key", this::chooseControl), new LinearLayout.LayoutParams(0,dp(54),1));
         commands.addView(button("Restore defaults", this::resetDefaults), new LinearLayout.LayoutParams(0,dp(54),1));

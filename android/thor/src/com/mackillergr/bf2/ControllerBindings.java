@@ -20,7 +20,7 @@ import java.util.TreeMap;
 final class ControllerBindings {
     static final long HOLD_MILLIS = 450;
     private static final String FILE = "controller-bindings.json";
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
 
     // Keep names and order stable: the gameplay bridge shares these action identifiers.
     enum Action {
@@ -36,7 +36,8 @@ final class ControllerBindings {
         SEAT_1("Vehicle seat 1"), SEAT_2("Vehicle seat 2"), SEAT_3("Vehicle seat 3"), SEAT_4("Vehicle seat 4"),
         SEAT_5("Vehicle seat 5"), SEAT_6("Vehicle seat 6"), SEAT_7("Vehicle seat 7"), SEAT_8("Vehicle seat 8"),
         DROP_KIT("Drop / pick up kit"), FIRE_MODE("Change fire mode"), MAP_ZOOM("Map zoom"),
-        MAP_3D("Toggle 3D map"), CHAT_ALL("Chat to all"), CHAT_TEAM("Chat to team"), CHAT_SQUAD("Chat to squad");
+        MAP_3D("Toggle 3D map"), CHAT_ALL("Chat to all"), CHAT_TEAM("Chat to team"), CHAT_SQUAD("Chat to squad"),
+        SPAWN("Spawn / kit selection");
         final String label;
         Action(String label) { this.label = label; }
         @Override public String toString() { return label; }
@@ -77,7 +78,20 @@ final class ControllerBindings {
         result.set(new Binding(KeyEvent.KEYCODE_BUTTON_START, Action.MENU, Action.NONE));
         result.set(new Binding(KeyEvent.KEYCODE_BUTTON_SELECT, Action.SCOREBOARD, Action.NONE));
         result.set(new Binding(KeyEvent.KEYCODE_BACK, Action.MENU, Action.NONE));
+        result.addMatchMenus();
         return result;
+    }
+
+    // A saved v1 profile may already use either D-pad direction or put Squad
+    // on a hold. Never displace either binding, including an explicit NONE.
+    private void addMatchMenus() {
+        addFree(KeyEvent.KEYCODE_DPAD_UP, Action.SPAWN);
+        addFree(KeyEvent.KEYCODE_DPAD_LEFT, Action.SQUAD);
+    }
+    private void addFree(int key, Action action) {
+        if (bindings.containsKey(key)) return;
+        for (Binding b : bindings.values()) if (b.tap == action || b.hold == action) return;
+        set(new Binding(key, action, Action.NONE));
     }
 
     /** Reads disk every time, avoiding stale SharedPreferences in the :game process. */
@@ -94,7 +108,8 @@ final class ControllerBindings {
                 bytes.write(buffer, 0, size);
             }
             JSONObject data = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            if (data.getInt("format") != FORMAT) throw new IOException("Unsupported controller settings version.");
+            int format = data.getInt("format");
+            if (format != 1 && format != FORMAT) throw new IOException("Unsupported controller settings version.");
             JSONArray rows = data.getJSONArray("bindings");
             ControllerBindings result = new ControllerBindings();
             for (int i = 0; i < rows.length(); i++) {
@@ -104,6 +119,7 @@ final class ControllerBindings {
                 if (result.get(binding.keyCode) != null) throw new IOException("Duplicate controller button assignment.");
                 result.set(binding);
             }
+            if (format == 1) result.addMatchMenus();
             return result;
         } catch (IOException | JSONException | IllegalArgumentException failure) {
             ControllerBindings result = defaults();

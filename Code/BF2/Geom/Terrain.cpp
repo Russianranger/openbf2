@@ -1904,35 +1904,13 @@ inline void tidyVector(vc71::vector_layout& v)
     v.end   = 0;
 }
 
-// sub_100E1800 - VC7.1 _Tree::_Erase over the 0x18-byte nodes of the maps at +0x2B0: the right
-// subtree (recursively), then the left child - read before the node is freed - becomes the next
-// node. The 4-byte values need no destructor. _Isnil is the byte at +0x15.
-void eraseMapSubtree(unsigned char* node)
-{
-    while (node[0x15] == 0)
-    {
-        eraseMapSubtree(*reinterpret_cast<unsigned char**>(node + 8));         // _Right
-        unsigned char* const left = *reinterpret_cast<unsigned char**>(node);  // _Left
-        ::renddx9abi::engineFree(node);
-        node = left;
-    }
-}
-
-// The inlined ~map (0x100DDF28..0x100DDF51): `erase(begin(), end())` - sub_100E1D10, called with
-// _Myhead->_Left and _Myhead, so it takes its whole-range arm: _Erase(root), the head relinked and
-// the size zeroed - then the head freed and both words zeroed. The iterator it answers is dropped.
+// sub_100E1800 / sub_100E1D10. [CHOSEN, not recovered] The portable map
+// constructor widens all three links. On arm64 +8 is the parent, and +0x15
+// is inside the right pointer. Use the same native links as construct() and
+// stop at the actual sentinel, independent of the payload's flag offsets.
 void destroyTerrainMap(vc71::map_layout& m)
 {
-    unsigned char* const head = reinterpret_cast<unsigned char*>(m.head);
-    unsigned char** const links = reinterpret_cast<unsigned char**>(head);
-    eraseMapSubtree(links[1]);                                                  // _Erase(_Myhead->_Parent)
-    links[1] = head;                                                            // _Parent   0x100E1D35
-    m.size   = 0;
-    links[0] = head;                                                            // _Left     0x100E1D42
-    links[2] = head;                                                            // _Right    0x100E1D47
-    ::renddx9abi::engineFree(m.head);                                           // 0x100DDF41, no null test
-    m.head = 0;
-    m.size = 0;
+    m.destroyTrivial();
 }
 
 } // anonymous namespace

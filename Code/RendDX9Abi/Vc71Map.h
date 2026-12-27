@@ -148,6 +148,28 @@ struct map_layout
         return n;
     }
 
+    // [CHOSEN, not recovered] Whole-tree teardown for trivial key/value pairs.
+    // Only the three link fields have a common layout across compact node types.
+    static void freeTrivialNodes(map_node* node, const map_node* sentinel)
+    {
+        while (node && node != sentinel)
+        {
+            freeTrivialNodes(node->right, sentinel);
+            map_node* left = node->left;
+            ::renddx9abi::engineFree(node);
+            node = left;
+        }
+    }
+    void destroyTrivial()
+    {
+        if (head) {
+            freeTrivialNodes(head->parent, head);
+            ::renddx9abi::engineFree(head);
+        }
+        head = 0;
+        size = 0;
+    }
+
     // The emptiness test both recovered walks use: _Myhead->_Left == _Myhead.
     bool empty() const { return !head || head->left == head; }
 

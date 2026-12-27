@@ -14,15 +14,21 @@ STUBS = {
     "android/util/Log.java": "package android.util; public class Log { public static int i(String a,String b){return 0;} }",
     "android/os/SystemClock.java": "package android.os; public class SystemClock { public static long uptimeMillis(){return 1000;} }",
     "android/graphics/Color.java": "package android.graphics; public class Color { public static final int WHITE=-1,BLACK=0; public static int argb(int a,int r,int g,int b){return 0;} public static int rgb(int r,int g,int b){return 0;} }",
-    "android/graphics/Path.java": "package android.graphics; public class Path { public void reset(){} public void moveTo(float x,float y){} public void lineTo(float x,float y){} public void close(){} }",
+    "com/mackillergr/bf2/GameplayActions.java": "package com.mackillergr.bf2; class GameplayActions { static long ammo(){return 0;} }",
+    "android/graphics/Typeface.java": "package android.graphics; public class Typeface { public static final int BOLD=1; public static Typeface create(String s,int weight){return null;} }",
+    "android/graphics/Path.java": "package android.graphics; public class Path { public void rewind(){} public void reset(){} public void moveTo(float x,float y){} public void lineTo(float x,float y){} public void close(){} }",
     "android/graphics/Paint.java": """package android.graphics;
 public class Paint { public static final int ANTI_ALIAS_FLAG=1; public enum Align {CENTER}
 public enum Style {STROKE,FILL} public Paint(int flags){} public void setColor(int c){}
+public void setTypeface(Typeface t){} public float measureText(String s){return 10*s.length();}
 public void setTextAlign(Align a){} public void setFakeBoldText(boolean b){}
 public void setTextSize(float s){} public void setStyle(Style s){} public void setStrokeWidth(float f){} }
 """,
     "android/graphics/Canvas.java": """package android.graphics;
 public class Canvas { public java.util.List<String> labels=new java.util.ArrayList<>(); public int shapes,paths;
+public int save(){return 1;} public void restoreToCount(int n){}
+public void scale(float x,float y){} public void translate(float x,float y){}
+public void drawRect(float a,float b,float c,float d,Paint p){shapes++;}
 public void drawPath(Path path,Paint p){shapes++;paths++;}
 public void drawText(String s,float x,float y,Paint p){labels.add(s);}
 public void drawCircle(float x,float y,float r,Paint p){shapes++;}
@@ -114,6 +120,13 @@ public final class TouchOverlayTest {
         o.setControlsVisible(false);
         check(last().button==0&&last().action==1,"hiding releases fire");
         check(o.draw().shapes==0&&o.draw().labels.isEmpty(),"hidden overlay draws no buttons or marks");
+        java.lang.reflect.Field field=TouchOverlay.class.getDeclaredField("ammo");field.setAccessible(true);
+        AmmoReadout ammo=(AmmoReadout)field.get(o);
+        ammo.update(17L|(30L<<16)|(4L<<32)|(1L<<48));
+        check(o.draw().labels.equals(java.util.Arrays.asList("17","RDS","4","MAGS")),"live counts with hidden buttons");
+        ammo.update(30L<<16|1L<<50);
+        check(o.draw().labels.equals(java.util.Arrays.asList("0","RELOAD")),"zero rounds with hidden reserve");
+        ammo.update(0);
         SDLActivity.events.clear();touch(o,0,1728,670);touch(o,1,1728,670);
         check(SDLActivity.events.isEmpty(),"hidden gameplay button cannot fire or click");
         o.setControlsVisible(true);touch(o,0,268.8f,650);
@@ -187,7 +200,7 @@ def main():
         test.write_text(TEST)
         sources = list(work.rglob("*.java"))
         sources.extend(ROOT / "src/com/mackillergr/bf2" / name
-                       for name in ("TouchOverlay.java", "MenuPointerMapper.java"))
+                       for name in ("TouchOverlay.java", "MenuPointerMapper.java", "AmmoReadout.java"))
         subprocess.run([javac, "--release", "8", "-d", str(work), *map(str, sources)], check=True)
         subprocess.run([java, "-cp", str(work), "com.mackillergr.bf2.TouchOverlayTest"], check=True)
 

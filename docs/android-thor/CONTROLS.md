@@ -18,9 +18,17 @@ These defaults use the logical buttons Android reports. In the Thor's Xbox contr
 | Start tap or gamepad Back | Open or close the game menu |
 | Start hold | Open the Android controller menu |
 | Select | Show scoreboard |
+| D-pad Up | Toggle the spawn map and kit selection |
+| D-pad Left | Toggle the squad panel or contextual commander screen |
 | Keyboard left Ctrl tap | Crouch / stand |
 | Keyboard Z | Go prone |
 | Touch Crouch | Same tap/hold behavior as B |
+
+**Spawn / kit selection** and **Squad / commander screen** also work while waiting to respawn.
+Press the same direction again to close the panel. Use the right stick and RT to select an item.
+A controller profile from 0.1.7 keeps its existing assignments. The update fills only free directions
+and skips actions already assigned to another button or hold. If either direction is occupied, hold
+**Start** or tap the gear to reach both shortcuts directly during a match.
 
 Use **Controller bindings** to assign a tap and optional hold action to a controller button,
 D-pad direction, trigger, or physical keyboard key. Detection waits for the control to release
@@ -47,6 +55,13 @@ In the BF2 main/pause menu and in-game screens that enable a pointer, the right 
 In the Android launcher, offline map selector, career dialog and LAN browser, move the right stick to show the cursor. Press and release RT to activate an item. Hold RT and move the stick to drag a scrollable list. Android handles the system folder and file pickers.
 
 A deliberate input from a second controller switches control to that device. Disconnecting the active pad or leaving the game window releases held buttons and stops stick motion. Touch controls and keyboard/mouse input remain available.
+
+## Ammo display
+
+The lower-right readout stays visible when you hide the touch controls. **RDS** shows rounds in
+the current magazine. **MAGS** counts spare magazines, excluding the one in the weapon. The
+bar reflects the current magazine and the label changes to **RELOAD** during a reload. The
+panel clears in menus, while down or dead, and on weapons without a visible ammo count.
 
 ## Touch controls and the menu cursor
 

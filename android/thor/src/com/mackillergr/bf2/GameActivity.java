@@ -244,6 +244,12 @@ public final class GameActivity extends SDLActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             optionsMenu = new GameOptionsView(this, new GameOptionsView.Actions() {
                 @Override public void opened(boolean open) { optionsChanged(open); }
+                @Override public boolean matchMenusAvailable() {
+                    return GameplayActions.matchMenus(GameplayActions.state());
+                }
+                @Override public void toggleMatchMenu(ControllerBindings.Action action) {
+                    if (pad != null) pad.toggleMatchMenu(action);
+                }
                 @Override public void exportLogs() { exportGameLog(); }
                 @Override public void launcher() { returnToLauncher(); }
             });

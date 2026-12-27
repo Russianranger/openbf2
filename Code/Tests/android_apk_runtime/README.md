@@ -36,7 +36,10 @@ The executed fixtures are:
 
 | Check | Actual packaged code exercised | Boundaries |
 |---|---|---|
-| Native ADS | `HudAmmo`, `VehicleInformation`, `WeaponHud` from `libmain.so`; 20 checks | No candidate object/source override; controlled HUD/weapon state, no physical input |
+| Native controls | Packaged action mapper and compiled input-state tests | Named inputs, no physical controller |
+| Match menus | Packaged action mapper and BF2 HUD filter, 16 transitions | Local player, game state and screen callbacks supplied by test |
+| Native ammo and ADS | `HudAmmo`, `VehicleInformation` and `WeaponHud` from `libmain.so`, 29 checks | Controlled weapon counts, HUD flags and zoom |
+| Terrain cleanup | 100 create/release cycles in the packaged renderer when `--renderer-build` is set | Requires Ninja and the matching build tree. Test supplies empty renderer lists and water shader entries without a GPU or map. |
 | UI/Flash | Real host, event/class registries, Swiff parser/glyph service and renderer font lifecycle; 23 checks | Generated SWF; no GPU/window/full game |
 | Effect state | Existing 40-check fixture linked directly to packaged `libRendDX9.so` | Recording state manager; no effect implementation compiled into test |
 | Effect structures | Public exported effect ABI from packaged renderer; 53 checks | Named light/anonymous 7-matrix payload, descriptors/member reads/writes; no GPU or private effect internals |
