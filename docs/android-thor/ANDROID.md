@@ -4,14 +4,14 @@ The ARM64 test application combines the Android SDL/Vulkan client from mackiller
 
 ## Update an existing installation
 
-Install the 0.1.8 test build (version code 9) over 0.1.7 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
+Install the 0.1.9 test build (version code 10) over 0.1.8 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
 
 ## Play an offline round
 
 1. Open **Setup** to choose your player name. On a first installation, choose **Import Battlefield 2 installation** and select the folder containing `mods/bf2`, `python` and `pylib-2.3.4.zip`. Existing imports appear automatically.
 2. In **Deployment**, choose **Select map**, then **Map size**. Each entry identifies the installed layout and whether it supports bots. Choose the two faction counts independently on a bot-supported layout. The default is eight per side, in addition to your soldier. **Solo exploration** opens an installed Conquest layout with zero bots. Your selected roster returns when you switch back to a bot-supported layout.
 3. Under **Starting tickets**, set either faction to 1–9,999 or leave its field blank to use the map default. **Set both from team 1** copies the first value to both factions. **Map defaults** clears both values for this map. The launcher remembers each map separately across its sizes, including imported layouts. Changes apply to the next offline deployment.
-4. Choose **Deploy**. At the team, kit and spawn screens, move the right stick and click with RT. The local server uses 50% bot difficulty. The game reads the music named in the map descriptor and fades it as gameplay starts.
+4. Set **Bot skill** for both sides (10–100%, initially 50%). **Setup → Frame limit** takes effect at the next launch and defaults to 60 FPS. Choose **Deploy**. At the team, kit and spawn screens, move the right stick and click with RT. On the squad or commander map, use LT for leader orders, RB to zoom and the left stick to pan. The game reads the music named in the map descriptor and fades it as gameplay starts.
 5. Under **Controls → Controller bindings**, assign a Battlefield action to a button or key. You can also assign an action to a hold. With the default Xbox layout, tap B to crouch, hold B for prone, then tap B to stand. Crouch also toggles on the touchscreen. The launcher remembers your **Show touch controls** setting.
 6. In a match, **D-pad Up** toggles spawn and kit selection. **D-pad Left** toggles your squad or commander panel. Both work while you wait to respawn. Move the right stick and press RT to select an item. If you already use those directions, your bindings take priority.
 7. Tap the gear or hold Start to open the game options. During a match, **Spawn / kit selection** and **Squad / commander** are available here too, even with the touch controls hidden. **Return to game** closes the panel, **Export logs** opens the Android save dialog, and **Return to launcher** leaves the current match available. Use **Resume match** to return with updated controls. To switch maps, use **End current match**, confirm, then deploy again.
