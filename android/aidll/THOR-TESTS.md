@@ -1,4 +1,4 @@
-# Thor AI checks for 0.1.7
+# Thor AI checks
 
 Run these commands from the root of the Android wrapper with NDK r28c available.
 The targets produce Android ARM64 executables for a device or Bionic runner.
@@ -14,6 +14,36 @@ The first two checks exercise the production navigation code. The fixtures
 cover invalid and empty islands, polygon fallback, material rejection, a
 version 5 cluster graph, truncated records, corrupt counts, out-of-range
 polygon references, replacement and repeated cleanup.
+
+## Routing checks for 0.4.0
+
+After running the pinned PR build, use its work directory to link the
+same synthetic test against PR's own Android AI objects. For the default
+wrapper build directory, run
+
+```sh
+make -f android/aidll/Makefile PR_WORK="$PWD/out/android-thor/reality" \
+  TEST_ROOT="$PWD" OUT="$PWD/out/ai" pr-nav-check
+```
+
+Run both `nav-recycling-check` and `pr-nav-check` on ARM64 Android with
+the packaged C++ runtime. With no arguments each builds three small
+navigation islands and exercises capture positions, range-limited movement,
+driver approaches, input thresholds, traffic and vehicle team selection.
+BF2 retries invalid island hints. The pinned PR engine rejects those hints.
+The fixture preserves and tests the distinction.
+
+To check the routing gate, start both executables in fresh processes for
+each row. Supply only the variables listed, with the expected mode as
+the single argument. An assertion failure indicates a mismatch.
+
+| Environment | Argument |
+| --- | --- |
+| `THOR_BOT_ROUTING=1` | `original` |
+| `THOR_BOT_ROUTING=0 BF2_PORT_LOCAL_COOP=1` | `original` |
+| `THOR_BOT_ROUTING=1 BF2_PORT_LOCAL_COOP=1` | `assisted` |
+| `THOR_BOT_ROUTING=0 THOR_PR_MAP_COUNT=2` | `original` |
+| `THOR_BOT_ROUTING=1 THOR_PR_MAP_COUNT=2` | `assisted` |
 
 ## Experimental precision
 

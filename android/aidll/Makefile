@@ -42,6 +42,22 @@ nav-recycling-check: $(OUT)/nav-recycling-check
 $(OUT)/nav-recycling-check: $(TEST_ROOT)/Code/Tests/aidll/nav_recycling_runtime.cpp $(OBJECTS)
 	$(CXX) $(FLAGS) -UNDEBUG -I$(BF2) $< $(OBJECTS) -Wl,-z,max-page-size=16384 -o $@
 
+# Reuse exactly the AI objects linked by the isolated Project Reality build.
+# The object list comes from the link edge so stale objects cannot leak in.
+.PHONY: pr-nav-check
+pr-nav-check:
+	test -n "$(PR_WORK)" && test -f "$(PR_WORK)/out/android/engine-pr/build.ninja"
+	mkdir -p "$(OUT)"
+	cd "$(PR_WORK)/out/android/engine-pr" && \
+	objects="$$(ninja -t commands bf2_aidll | tail -1 | tr ' ' '\n' | grep '^CMakeFiles/bf2_aidll\.dir/.*\.o$$')" && \
+	$(CXX) $(filter-out -include% -I%,$(FLAGS)) -UNDEBUG -DBF2_PROJECT_REALITY=1 -DBF2_GFX_GLES=1 -DBF2_NATIVE_X87=1 \
+	    -include ../../../engine/Code/BF2/Core/BuildConfig.h -include ../../../engine/Code/BF2/Core/PlatformCompat.h \
+	    -I../../../engine/Code/BF2 -I../../../android/compat -I../../../project-reality \
+	    -I../../../project-reality/python27/android -I../../../project-reality/python27 \
+	    -I../../../deps/python27/Python-2.7.18/Include \
+	    "$(abspath $(TEST_ROOT))/Code/Tests/aidll/nav_recycling_runtime.cpp" $$objects \
+	    -Wl,-z,max-page-size=16384 -o "$(abspath $(OUT))/pr-nav-check"
+
 $(OUT)/aidll-loader: $(SOURCE_ROOT)/Code/Tests/aidll/posix_loader.cpp $(BF2)/Core/PluginDll.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(FLAGS) $^ -Wl,-z,max-page-size=16384 -ldl -o $@

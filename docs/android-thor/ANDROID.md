@@ -4,7 +4,19 @@ The ARM64 preview combines the Android SDL/Vulkan client from mackillerGR with k
 
 ## Update an existing installation
 
-Install the 0.3.0 preview (version code 12) over the existing Thor build signed with the same key, including the 0.2.0 preview. Keep the app installed to preserve imported files and the private offline career database. Android normally blocks downgrades.
+Install the 0.4.0 preview (version code 13) over the existing Thor build signed with the same key, including the 0.3.0 preview. Keep the app installed to preserve imported files and the private offline career database. Android normally blocks downgrades.
+
+## Bot routing in 0.4.0
+
+In either deployment screen, select **Bot routing** to switch between **Assisted** and **Original**. Each launcher remembers its own selection. Assisted is the default for bot matches. It checks whether capture and firing positions are on the unit's navigation island, recognizes blocked reverse movement and slows cars and tanks for friendly traffic. The skill slider remains independent. Both modes include a fix for an empty vehicle whose default team differs from its first occupant.
+
+See the [routing details and handheld comparison](https://github.com/Russianranger/openbf2/blob/android-engine-pr/docs/android-thor/BOT-ROUTING.md). This update relies on the map's existing navigation data.
+
+### 0.4.0 preview verification
+
+The signed test APK is 92,952,691 bytes with SHA-256 `a265b400f79974f5f85f224d1d8c0ba1e59fefd8a79abc7357eba38edc54692a`. The package and signing certificate match 0.3.0. Both native clients and both AI plugins were rebuilt. The renderer and Flash libraries were retained from 0.3.0.
+
+The 21 controller tests, 32 Android launcher and career tests and all ten packaged ARM64 checks passed. The [AI fixtures](../../android/aidll/THOR-TESTS.md) exercised both sets of navigation objects under ARM64 emulation. Live traffic, full rounds and performance at 64 players still need a handheld test with installed game data.
 
 ## Play Project Reality
 
