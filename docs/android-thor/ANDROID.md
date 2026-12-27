@@ -4,11 +4,21 @@ The ARM64 preview combines the Android SDL/Vulkan client from mackillerGR with k
 
 ## Update an existing installation
 
-Install the 0.2.0 preview (version code 11) over a signed Thor build through 0.1.9. Keep the existing installation to preserve imported files and the private Offline career database. Android normally blocks a downgrade to 0.1.9.
+Install the 0.3.0 preview (version code 12) over the existing Thor build signed with the same key, including the 0.2.0 preview. Keep the app installed to preserve imported files and the private offline career database. Android normally blocks downgrades.
 
 ## Play Project Reality
 
 Open **Deployment → Project Reality → Import PR or add maps**. Choose your installed PR 1.9 folder or the folder containing the complete multipart installer. Select a co-op map and layer and deploy. Start with 15 bots and 50% skill. PR uses separate profiles and does not award BFHQ progress. See the [PR controller and testing guide](https://github.com/Russianranger/openbf2/blob/android-engine-pr/docs/android-thor/REALITY.md).
+
+In the 0.3.0 preview, **Map rotation** saves up to 16 co-op layers. Set rounds per map and an optional time limit before deploying. In a vehicle, press D-pad Down to switch seats, X for smoke or flares when available and hold Y to exit. **Vehicle and flight controls** and **Extra HUD** adjust the controls and information strip independently of touch visibility.
+
+After a completed round, open **Career → Project Reality service record** for the latest results, lifetime statistics and six local achievements. The PR host records only finished rounds. For a short device test, queue two layers with a ten-minute limit and leave after the second one loads. Check that the first result appears once and your BF2 record stays the same.
+
+### 0.3.0 preview verification
+
+The test APK is 92,936,307 bytes with SHA-256 `ccd2c8d75ace6bded130c62864f177a92009970f4187d2efef69302430d6d4be`. This build reuses the 16 BF2 and shared native libraries from the signed 0.2.0 preview, rebuilds the three PR libraries, and packages both clients with the same signing identity.
+
+The 21 controller tests and 31 Android launcher, career and deployment tests passed. All ten ARM64 checks passed, including loading the packaged PR client and AI plugin and testing the result writer with synthetic scores. Live co-op, automatic map changes, PR scoring and thermal performance still need a handheld test with installed PR files.
 
 ## Play an offline round
 
