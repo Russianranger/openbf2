@@ -45,7 +45,8 @@ public final class SetupActivity extends Activity {
     private PrMatch.Map map;
     private PrMatch.Layer layer;
     private int bots, skill, fps, quality, touch, rounds, minutes, hud;
-    private boolean trace;
+    private boolean trace, assisted;
+    private Button routingButton;
     private final List<PrMatch.Entry> rotation = new ArrayList<>();
     private Button scheduleButton, roundsButton, limitButton, hudButton, traceButton;
     private TextView recordSummary;
@@ -80,6 +81,7 @@ public final class SetupActivity extends Activity {
         minutes = prefs.getInt("minutes", 0);
         hud = prefs.getInt("hud", 1);
         trace = prefs.getBoolean("trace", false);
+        assisted = prefs.getBoolean("assistedBots", true);
         showRecord = state == null && getIntent().getBooleanExtra("career", false);
 
         LinearLayout root = column();
@@ -99,6 +101,7 @@ public final class SetupActivity extends Activity {
         layerButton = option(deploy, this::pickLayer);
         scheduleButton = option(deploy, this::editRotation);
         botsButton = option(deploy, this::pickBots);
+        routingButton = option(deploy, () -> { assisted = !assisted; redraw(); });
         skillButton = option(deploy, () -> {
             String[] names = new String[10];
             for (int i = 0; i < names.length; i++) names[i] = (i + 1) * 10 + "%";
@@ -213,6 +216,7 @@ public final class SetupActivity extends Activity {
         hudButton.setText("Extra HUD   /   " + HUD[hud]);
         traceButton.setText("Detailed script logs   /   " + (trace ? "On" : "Off"));
         botsButton.setText("Bots   /   " + bots + " total");
+        routingButton.setText("Bot routing   /   " + (assisted ? "Assisted" : "Original"));
         skillButton.setText("Bot skill   /   " + skill + "%");
         capButton.setText("Frame limit   /   " + (fps == 0 ? "Off" : fps + " FPS"));
         graphicsButton.setText("Native resolution   /   " + Graphics.NAMES[quality]);
@@ -226,7 +230,8 @@ public final class SetupActivity extends Activity {
         if (!busy) {
             SharedPreferences.Editor edit = prefs.edit().putInt("bots", bots).putInt("skill", skill)
                     .putInt("quality", quality).putInt("cap", fps).putInt("touch", touch)
-                    .putInt("rounds", rounds).putInt("minutes", minutes).putInt("hud", hud).putBoolean("trace", trace);
+                    .putInt("rounds", rounds).putInt("minutes", minutes).putInt("hud", hud).putBoolean("trace", trace)
+                    .putBoolean("assistedBots", assisted);
             if (ready) edit.putString("map", map.folder).putInt("layer", layer.size)
                     .putString("rotation", RealityData.schedule(rotation));
             edit.apply();
@@ -352,7 +357,8 @@ public final class SetupActivity extends Activity {
                 settings.save(this);
                 post(() -> {
                     working(false, false, "Ready for offline play.");
-                    startActivity(new Intent(this, GameActivity.class).putExtra("hud", hud).putExtra("trace", trace));
+                    startActivity(new Intent(this, GameActivity.class).putExtra("hud", hud).putExtra("trace", trace)
+                            .putExtra("assistedBots", assisted));
                 });
             } catch (Exception e) { post(() -> scan("Cannot deploy. " + e.getMessage())); }
         });

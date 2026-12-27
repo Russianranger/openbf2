@@ -7,6 +7,9 @@
 // static init: ELF 0x27BA40 (__tcf_0 0x27BAA0, _GLOBAL__I 0x27BAD0): <iostream>'s Init object only.
 #include <iostream>
 
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "BBPFireInfantery.h"
 
 #include <cmath>
@@ -184,6 +187,14 @@ bool getIndirectWeaponCloseToFiringPositions(Vec3& outPosition, Vec3& outBase, I
     }
     const Vec3& reference = target->getPosition();
     const int vehicleNumber = mobile->getVehicleNumber();
+#if defined(__ANDROID__) // Thor co-op
+    if (thorcoop::assisted()) {
+        const thor::GroundRoute<IAIPathfinding> route(*IAIPathfinding::instance, vehicleNumber,
+                                                      equipmentType, selfPosition);
+        return route.firingPoint(aim, dir, weapon->getMinRange(), weapon->getMaxRange(),
+                                 distance < weapon->getMinRange(), outPosition);
+    }
+#endif
     IAIPathfinding::instance->findClosestValidPolygon(polygon, cluster, outPosition, vehicleNumber, position,
                                                       reference, 10, equipmentType);
     return true;

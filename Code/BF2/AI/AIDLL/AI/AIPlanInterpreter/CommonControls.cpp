@@ -5,6 +5,9 @@
 // [PLATFORM] the image keeps intermediate sums in x87 extended precision; the native build rounds
 // each float operation.
 
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "CommonControls.h"
 
 #include "../AIBot/BotMain.h"
@@ -409,6 +412,22 @@ float CommonControls::checkSlowDown(Bot* bot, Information* info, const Vec3& vel
         miss.z = centre.z - projected.z;
         if (miss.x * miss.x + miss.y * miss.y + miss.z * miss.z > radii * radii)
             continue;
+#if defined(__ANDROID__) // Thor co-op
+        // A friendly on foot normally only gets a horn. Back off while the lane
+        // is occupied. Do not brake for our passengers or defeat obstacle recovery.
+        if (thorcoop::assisted() && other->isPrimary() && !static_cast<BotMain*>(bot)->getIgnoreObstacles())
+        {
+            const Vec3& v = otherMobile->getSpeed();
+            const float lead = heading.x * v.x + heading.y * v.y + heading.z * v.z;
+            const float limit = thor::trafficLimit(lowest, info->getSide() == other->getSide(),
+                                                   along, distance, speed, lead);
+            if (limit < lowest)
+            {
+                lowest = limit;
+                lowestHandle = obstacles[i];
+            }
+        }
+#endif
         if (other->isOfType(ITSoldier))
         {
             // 0x2B049C: a soldier ahead is only a horn candidate.

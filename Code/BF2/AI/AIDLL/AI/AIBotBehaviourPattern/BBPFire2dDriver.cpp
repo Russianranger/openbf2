@@ -9,6 +9,9 @@
 // approach-distance products in extended precision before rounding; the float expressions below
 // round each step.
 
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "BBPFire2dDriver.h"
 
 #include <cmath>
@@ -123,7 +126,13 @@ BAPStatement* newApproach(Bot* bot, unsigned int target, unsigned int currentTar
                           WeaponInfo* weaponInfo, int equipmentType, float targetDistance, int patternId)
 {
     IAIPathfinding* const pathfinding = IAIPathfinding::instance;
+#if defined(__ANDROID__) // Thor co-op
+    Vec3 goal;
+    if (thor::follow(*pathfinding, mobile->getVehicleNumber(), equipmentType, self->getPosition(),
+                     targetInfo->getPosition(), goal, thorcoop::assisted()))
+#else
     if (pathfinding->isValidPosition(mobile->getVehicleNumber(), equipmentType, targetInfo->getPosition(), true))
+#endif
     {
         BAPConAnd* const close = checkPointer(new BAPConAnd());
         close->addCondition(checkPointer(new BAPConObjectDistance(currentTarget, 50.0f, true, true, false)));
@@ -137,6 +146,9 @@ BAPStatement* newApproach(Bot* bot, unsigned int target, unsigned int currentTar
                                                         controlInfo->getDriveControls(), patternId, close, 0.0f, -1));
     }
 
+#if defined(__ANDROID__) // Thor co-op
+    // The approach was resolved together with the chase decision.
+#else
     Vec3 goal;
     goal.x = goal.y = goal.z = 0.0f;
     Vec3 unused;   // zeroed beside the goal and never read
@@ -146,6 +158,7 @@ BAPStatement* newApproach(Bot* bot, unsigned int target, unsigned int currentTar
     unsigned int polygon;
     pathfinding->findClosestValidPolygon(polygon, island, goal, mobile->getVehicleNumber(), targetInfo->getPosition(),
                                          self->getPosition(), 10, equipmentType);
+#endif
     return checkPointer(new BAPAMoveToFinding(
         bot, goal, mobile->getMaxSpeed(), mobile->getMaxSpeed(), 0, controlInfo->getDriveControls(), patternId,
         weaponInfo->getMinRange() + (weaponInfo->getMaxRange() - weaponInfo->getMinRange()) * 0.1f, 0.0f));

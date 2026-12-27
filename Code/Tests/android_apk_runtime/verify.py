@@ -122,6 +122,8 @@ if args.reality:
     for name in ("libbf2_client_pr.so", "libdice_py27.so", "libpr_ai.so"):
         expected[name] = (args.reality / "lib" / name).read_bytes()
     assert b"pr_ai.so\0" in expected["libbf2_client_pr.so"], "PR AI plugin selection"
+    for name in ("libaidll.so", "libpr_ai.so"):
+        assert b"THOR_BOT_ROUTING\0" in expected[name], "Missing offline bot routing in " + name
     for marker in (b"THOR_PR_RESULTS\0", b"THOR_PR_MAP_COUNT\0"):
         assert marker in expected["libbf2_client_pr.so"], "Missing Android PR host integration"
 for required in ("libmain.so", "libRendDX9.so", "libSwiffPlayer.so", "libaidll.so"):

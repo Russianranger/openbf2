@@ -1,5 +1,8 @@
 // Vehicle lifecycle, input, occupancy, and camera behavior.
 
+#if defined(__ANDROID__) // Thor co-op
+#include "../../ThorCoop.h"
+#endif
 #include "PlayerControlObject.h"
 #include "RemoteControlledObject.h"                 // setTeam per-child call
 #include "LadderContainer.h"                        // init's Ladder animation-system arm
@@ -1699,7 +1702,11 @@ void PlayerControlObject::updateTeam()
     {
         if (IPlayer* player = it->second->getOccupingPlayer())                 // +0x10
         {
+#if defined(__ANDROID__) // Thor co-op
+            if (thorcoop::seatConflict(team, player->getTeam(), occupants))
+#else
             if (team > 0 && team != player->getTeam())                         // IPlayer +0xE8
+#endif
                 abort();
             ++occupants;
             team = player->getTeam();

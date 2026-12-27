@@ -1,6 +1,6 @@
 # Project Reality 1.9 on Thor
 
-The 0.3.0 preview extends the local co-op client introduced in 0.2.0
+The 0.4.0 preview extends the local co-op client introduced in 0.2.0
 alongside [Thor 0.1.9](THOR-019.md). These
 Android choices are intentional [CHOSEN, not recovered]. They build on
 [sami16kazah's Project Reality work](https://github.com/sami16kazah/open-bf2-android/blob/3a511adef3a0c11e5f3fc9bc5001d7f216fe828d/docs/project-reality.md)
@@ -14,7 +14,7 @@ included in the APK.
 ## Play a round
 
 1. Install the preview as an update. Keep the existing app and its private
-   data. Android normally prevents installing an older build over version code 12.
+   data. Android normally prevents installing an older build over version code 13.
 2. Choose **Project Reality** in Deployment or Setup, then **Import PR or
    add maps**. You can use PR without importing BF2 first.
 3. Choose the installed 1.9 folder containing `mods`, `python` and
@@ -25,7 +25,9 @@ included in the APK.
    If interrupted, select the same source again. The originals are retained.
 4. Choose a co-op map and layer. Start with 15 bots total, 50% skill, Low
    detail and 60 FPS. The display stays at native resolution. Try 30 FPS
-   to reduce power use. The first load can take several minutes.
+   to reduce power use. [Bot routing](BOT-ROUTING.md) defaults to Assisted.
+   Select Original to compare routes without changing skill or the rotation.
+   The first load can take several minutes.
 5. Choose a kit and spawn point. Start with a rifleman. Some PR kits
    require squad membership. Use either stick for the pointer and RT or A
    to select. D-pad Up opens spawn, Left opens squads. Tap B to toggle

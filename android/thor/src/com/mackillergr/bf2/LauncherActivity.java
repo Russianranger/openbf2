@@ -34,6 +34,7 @@ public final class LauncherActivity extends Activity {
     private EditText player, endpoint, gameKey;
     private CheckBox turnip, touch;
     private Button deploy, mapPicker, sizePicker, finishMatch, ticketPicker, skillPicker, capPicker;
+    private Button routingPicker;
     private int botSkill, frameCap;
     private final Button[] rosterButtons = new Button[4];
     private GameContent.Layout layout;
@@ -250,6 +251,11 @@ public final class LauncherActivity extends Activity {
         matchSize = text(roster, "", 13, MUTED, false);
         skillPicker = button(roster, "Bot skill · " + botSkill + "%", this::chooseSkill, false);
         skillPicker.setTextSize(13);
+        routingPicker = button(roster, "", () -> {
+            prefs.edit().putBoolean("assistedBots", !prefs.getBoolean("assistedBots", true)).apply();
+            updateRoster();
+        }, false);
+        routingPicker.setTextSize(13);
         updateRoster();
         space(roster, 8);
         ticketPicker = button(roster, "Starting tickets · Map default", this::chooseTickets, false);
@@ -397,6 +403,8 @@ public final class LauncherActivity extends Activity {
     private void updateRoster() {
         boolean allowBots = layout != null && layout.botsSupported;
         skillPicker.setEnabled(allowBots);
+        routingPicker.setText("Bot routing · " + (prefs.getBoolean("assistedBots", true) ? "Assisted" : "Original"));
+        routingPicker.setEnabled(allowBots);
         for (Button control : rosterButtons) control.setEnabled(allowBots);
         for (int i = 0; i < 2; i++) number[i].setText(String.valueOf(allowBots ? bots[i] : 0));
         matchSize.setText(allowBots ? (bots[0] + bots[1]) + " bots  ·  1 human"
@@ -726,6 +734,8 @@ public final class LauncherActivity extends Activity {
             i.putExtra("offlineCareer", mode == Mode.MENU || (mode == Mode.COOP && layout.botsSupported));
             i.putExtra("careerName", name);
             args = GameLaunchPlan.withOptions(args, frameCap, botSkill, mode == Mode.COOP && layout.botsSupported);
+            i.putExtra("assistedBots", mode == Mode.COOP && layout.botsSupported
+                    && prefs.getBoolean("assistedBots", true));
             i.putExtra("frameCap", frameCap);
             i.putExtra("args", args); i.putExtra("gameWidth", width); i.putExtra("gameHeight", height);
             i.putExtra("touch", touch.isChecked()); openingGame = true; startActivity(i);

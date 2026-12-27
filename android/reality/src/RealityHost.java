@@ -41,6 +41,7 @@ abstract class RealityHost extends SDLActivity {
             Os.setenv("BF2_FPS_CAP", Integer.toString(Graphics.fpsCap(game)), true);
             Os.setenv("BF2_PR_TIME_LIMIT", Integer.toString(match.minutes * 60), true);
             Os.setenv("THOR_PR_MAP_COUNT", Integer.toString(match.maps.size()), true);
+            Os.setenv("THOR_BOT_ROUTING", getIntent().getBooleanExtra("assistedBots", false) ? "1" : "0", true);
             Os.setenv("THOR_PR_RESULTS", PrCareer.sessionPrefix(this), true);
             // Upstream tests for presence of the trace flag. "0" would enable it.
             if (getIntent().getBooleanExtra("trace", false)) Os.setenv("BF2_PR_TRACE", "1", true);

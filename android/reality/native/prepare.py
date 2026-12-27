@@ -1,5 +1,6 @@
 """Stage Android-only PR additions in the pinned external build directory."""
 from pathlib import Path
+import re
 import sys
 
 game = Path(sys.argv[1]) / "Code/BF2/Game"
@@ -14,6 +15,60 @@ def replace(path, before, after):
     path.write_text(text.replace(before, after))
 
 
+def stage_coop():
+    """Bring only marked Android blocks into PR. Keep its engine and direct steering fallback intact."""
+    base = Path(__file__).resolve().parents[3] / "Code/BF2"
+    target = game.parent
+    ai = Path("AI/AIDLL/AI")
+    for relative in (Path("Game/ThorCoop.h"), ai / "AIUtils/ThorGroundOrders.h"):
+        content = (base / relative).read_bytes()
+        output = target / relative
+        if not output.exists() or output.read_bytes() != content:
+            output.write_bytes(content)
+
+    # A block with an #else replaces that exact stock text. Insert-only blocks
+    # are anchored by the following line(s). Fail on missing or ambiguous text.
+    blocks = re.compile(r"^#if defined\(__ANDROID__\) // Thor co-op\n.*?^#endif\n", re.M | re.S)
+    for relative, count in (
+        (Path("Game/Objects/Game/PlayerControlObject.cpp"), 2),
+        (ai / "AIStrategicEntity/AIStrategicArea.cpp", 2),
+        (ai / "AIBot/BotNavigation.cpp", 3),
+        (ai / "AIPlanInterpreter/CommonControls.cpp", 2),
+        (ai / "AIBotBehaviourPattern/BBPFire2d.cpp", 3),
+        (ai / "AIBotBehaviourPattern/BBPFire2dDriver.cpp", 3),
+        (ai / "AIBotBehaviourPattern/BBPFireInfantery.cpp", 2),
+    ):
+        source = (base / relative).read_text()
+        changes = list(blocks.finditer(source))
+        if len(changes) != count:
+            raise RuntimeError(f"Recheck Android co-op hooks for {relative}")
+        path = target / relative
+        previous = path.read_text()
+        def original_block(match):
+            return match.group().partition("\n#else\n")[2].removesuffix("#endif\n")
+        updated = blocks.sub(original_block, previous)
+        for change in changes:
+            code = change.group()
+            if "\n#else\n" in code:
+                anchor = original_block(change)
+            else:
+                rest = source[change.end():].splitlines(keepends=True)
+                anchor = rest[0]
+                for line in rest[1:4]:
+                    if source.count(anchor) == 1:
+                        break
+                    anchor += line
+                if source.count(anchor) != 1:
+                    raise RuntimeError(f"Ambiguous Android co-op hook in {relative}")
+                code += anchor
+            if updated.count(anchor) != 1:
+                raise RuntimeError(f"Review PR integration against the new upstream source in {path}")
+            updated = updated.replace(anchor, code)
+        if previous != updated:
+            path.write_text(updated)
+
+
+stage_coop()
 logic = game / "GameLogic/ServerGameLogic.cpp"
 server = game / "GameServer/GameServer.cpp"
 header = Path(__file__).with_name("ThorRound.h")

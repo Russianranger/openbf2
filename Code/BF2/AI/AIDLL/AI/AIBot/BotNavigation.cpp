@@ -1,3 +1,6 @@
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "BotNavigation.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
@@ -1241,6 +1244,11 @@ bool BotNavigation::checkProgress()
     const float yaw = mappedInput(input, io::PIYaw);
     if (move < yaw)
         move = yaw;
+#if defined(__ANDROID__) // Thor co-op
+    const float throttle = mappedInput(input, io::PIThrottle);
+    if (thorcoop::assisted())
+        move = thor::effort(throttle, sprint, yaw);
+#endif
     const double still = m_updateSpaceLeftAndRight ? 0.1 : 0.5;
     if (std::fabs(move) <= 0.1f)
     {
@@ -1262,6 +1270,15 @@ bool BotNavigation::checkProgress()
     {
         const float limit = m_updateSpaceLeftAndRight ? 10.0f : 20.0f;
         const double since = m_noProgressTimer;
+#if defined(__ANDROID__) // Thor co-op
+        if (thorcoop::assisted() && thor::blocked(m_updateSpaceLeftAndRight, throttle,
+                                                  distanceSq(m_zero280, position), now - since))
+        {
+            // Use the existing stuck response and give the replacement path a fresh grace period.
+            m_noProgressTimer = now;
+            return false;
+        }
+#endif
         if (m_updateSpaceLeftAndRight && 2.0f < static_cast<float>(now - since) && 3.0 < now - m_double168)
         {
             if (distanceSq(m_zero176, info->getPosition()) < 0.001f)

@@ -3,6 +3,9 @@
 // static init: ELF 0x24B620 (__tcf_0 0x24B680, _GLOBAL__I 0x24B6B0): <iostream>'s Init object only.
 #include <iostream>
 
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "BBPFire2d.h"
 
 #include "../AIUtils/checkPointer.h"
@@ -250,7 +253,13 @@ BotScript* BBPFire2d::createPlan(Bot* bot)
         BAPCombinerParallel* const approach = checkPointer(new BAPCombinerParallel(m_patternId, -1, false));
         const int equipment = self->getUnit()->getEquipmentType();
         BAPStatement* movement;
+#if defined(__ANDROID__) // Thor co-op
+        Vec3 goal;
+        if (thor::follow(*pathfinding, mobile->getVehicleNumber(), equipment, self->getPosition(),
+                         targetInfo->getPosition(), goal, thorcoop::assisted()))
+#else
         if (pathfinding->isValidPosition(mobile->getVehicleNumber(), equipment, targetInfo->getPosition(), true))
+#endif
         {
             BAPConAnd* const close = checkPointer(new BAPConAnd());
             close->addCondition(checkPointer(new BAPConObjectDistance(m_targets[bot->getBotId()], 50.0f, true, true, false)));
@@ -266,11 +275,15 @@ BotScript* BBPFire2d::createPlan(Bot* bot)
         }
         else
         {
+#if defined(__ANDROID__) // Thor co-op
+            // The approach was resolved together with the chase decision.
+#else
             Vec3 goal = {0.0f, 0.0f, 0.0f};
             unsigned int polygon, island;
             const Vec3& from = self->getPosition();
             const Vec3& to = targetInfo->getPosition();
             pathfinding->findClosestValidPolygon(polygon, island, goal, mobile->getVehicleNumber(), to, from, 10, equipment);
+#endif
             const float maximum = weaponInfo->getMaxRange();
             const float minimum = weaponInfo->getMinRange();
             const float band = (maximum - minimum) * 0.1f;

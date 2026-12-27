@@ -155,6 +155,7 @@ public final class TicketDeploymentTest {
         }
         throw new AssertionError("Layout not found: " + target);
     }
+    private boolean launchedAssisted;
     private List<String> deploy(String label) {
         click(label);
         Intent intent = Shadows.shadowOf(activity).getNextStartedActivity();
@@ -165,12 +166,22 @@ public final class TicketDeploymentTest {
             message = ((TextView)field.get(activity)).getText().toString();
         } catch (ReflectiveOperationException ignored) { }
         assertNotNull("No launch after " + label + ": " + message, intent);
+        assertTrue(intent.hasExtra("assistedBots"));
+        launchedAssisted = intent.getBooleanExtra("assistedBots", false);
         String[] args = intent.getStringArrayExtra("args");
         assertNotNull("Expected a new launch, not a resume", args);
         return Arrays.asList(args);
     }
     private static String flag(List<String> args, String name) {
         return args.contains(name) ? args.get(args.indexOf(name) + 1) : null;
+    }
+
+    @Test public void routingIsIndependentOfSkillAndCanBeDisabled() {
+        click("Bot routing · Assisted");
+        assertFalse(prefs.getBoolean("assistedBots", true));
+        List<String> args = deploy("Deploy");
+        assertFalse(launchedAssisted);
+        assertEquals("50", flag(args, "--bot-skill"));
     }
 
     @Test public void localSkillAndNativeResolutionFrameCap() {
@@ -182,6 +193,7 @@ public final class TicketDeploymentTest {
         click("Deployment");
         List<String> args = deploy("Deploy");
         assertEquals("80", flag(args, "--bot-skill"));
+        assertTrue(launchedAssisted);
         assertEquals("30", flag(args, "--fps-limit"));
         assertEquals(80, prefs.getInt("botSkill", 0));
         assertEquals(30, prefs.getInt("frameCap", 0));
@@ -278,6 +290,7 @@ public final class TicketDeploymentTest {
         sizeChoice(16, "64-player layout  ·  Solo exploration");
         List<String> args = deploy("Deploy");
         assertEquals("gpm_cq", flag(args, "--mode"));
+        assertFalse(launchedAssisted);
         assertEquals("0", flag(args, "--team1-bots")); assertEquals("0", flag(args, "--team2-bots"));
         assertNull(flag(args, "--tickets-team1")); assertEquals("1725", flag(args, "--tickets-team2"));
     }
@@ -285,6 +298,7 @@ public final class TicketDeploymentTest {
     @Test public void menuAndLanHostingDoNotInheritOfflineTicketSettings() throws Exception {
         save("1000", "1500");
         List<String> menu = deploy("Battlefield 2 main menu");
+        assertFalse(launchedAssisted);
         assertNull(flag(menu, "--tickets-team1")); assertNull(flag(menu, "--tickets-team2"));
         controller.pause().resume();
         click("LAN"); click("Host LAN Conquest");
@@ -294,6 +308,7 @@ public final class TicketDeploymentTest {
         Intent host = Shadows.shadowOf(activity).getNextStartedActivity();
         assertNotNull(host);
         assertFalse(host.getBooleanExtra("offlineCareer", true));
+        assertFalse(host.getBooleanExtra("assistedBots", true));
         List<String> args = Arrays.asList(host.getStringArrayExtra("args"));
         assertTrue(args.contains("--hosted")); assertFalse(args.contains("--coop"));
         assertNull(flag(args, "--tickets-team1")); assertNull(flag(args, "--tickets-team2"));

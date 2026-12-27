@@ -1,3 +1,6 @@
+#if defined(__ANDROID__) // Thor co-op
+#include "../AIUtils/ThorGroundOrders.h"
+#endif
 #include "AIStrategicArea.h"
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
@@ -1244,6 +1247,17 @@ void AIStrategicArea::getControlpointPos(AIStrategicObject* object, int side, in
     centre.y = 0.0f;
     centre.z = 0.0f;
     game->getControlPointInfo(m_controlPointId, centre, radius, active);
+#if defined(__ANDROID__) // Thor co-op
+    if (active && thorcoop::assisted())
+    {
+        const thor::GroundRoute<IAIPathfinding> route(*pathfinding, map, unit, from);
+        const Vec3 flag = {centre.x, m_f148, centre.z};
+        if (route.capture(from, flag, radius, [&](Vec3& p) {
+                object->randomizeControlpointPos(0.8f, radius, p);
+            }, position))
+            return;
+    }
+#endif
     float scale;
     float spread;
     if (active)

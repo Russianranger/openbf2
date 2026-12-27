@@ -240,6 +240,12 @@ public final class GameActivity extends SDLActivity {
             if ("--connect".equals(a)) mode = "DIRECT_LAN";
         }
         Log.i(TAG, "Launching native BF2: " + mode + " with " + args.length + " arguments");
+        try {
+            boolean assisted = options.contains("--coop") && getIntent().getBooleanExtra("assistedBots", false);
+            android.system.Os.setenv("THOR_BOT_ROUTING", assisted ? "1" : "0", true);
+        } catch (android.system.ErrnoException e) {
+            Log.w(TAG, "Unable to select bot routing", e);
+        }
         super.onCreate(state);
         requestFrameRate(getIntent().getIntExtra("frameCap", 60));
         showTouchControls = state != null && state.containsKey("touch")
