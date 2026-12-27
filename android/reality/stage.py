@@ -31,6 +31,29 @@ def activity(text):
     text = text.replace('        nativeSetGameDir(', '        if (!nativeSetGameDir(')
     text = text.replace('"project-reality.log").getAbsolutePath());',
                         '"project-reality.log").getAbsolutePath())) { finish(); return; }')
+    text = text.replace('    private FpsPad pad;', '    private FpsPad pad;\n    private PrHud tactical;')
+    text = text.replace('        ui.post(poll);', '        tactical = new PrHud(this, mLayout);')
+    text = text.replace('            ui.postDelayed(this, 50);', '''            tactical.update(inGame != 0 && !pad.editing(), hud, states);
+            ui.postDelayed(this, inGame == 0 && hud < 0 ? 120 : 50);''')
+    marker = '    @Override\n    protected void onDestroy()'
+    text = text.replace(marker, '''
+    @Override protected void onPause() {
+        ui.removeCallbacks(poll);
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (tactical != null) {
+            ui.removeCallbacks(poll);
+            ui.post(poll);
+        }
+    }
+
+''' + marker)
+    for required in ('tactical.update(', 'new PrHud(', 'ui.post(poll);'):
+        if text.count(required) != 1:
+            raise RuntimeError('Recheck the PR HUD integration in GameActivity')
     return text
 
 

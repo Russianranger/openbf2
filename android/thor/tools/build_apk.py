@@ -71,6 +71,9 @@ def build(args, out):
         runtime[name] = library
     if b"pr_ai.so\0" not in runtime["libbf2_client_pr.so"].read_bytes():
         raise ValueError("The Project Reality client must select its own AI plugin")
+    image = runtime["libbf2_client_pr.so"].read_bytes()
+    if not all(key in image for key in (b"THOR_PR_RESULTS\0", b"THOR_PR_MAP_COUNT\0")):
+        raise ValueError("The PR client is missing rotation or career support. Rebuild with android/reality/build.sh.")
     if hashlib.sha256(args.bundle.read_bytes()).hexdigest() != BUNDLE_SHA256:
         raise ValueError("Unexpected Stage 3 support bundle SHA-256")
     previous = apk_identity(bt, args.previous_apk) if args.previous_apk else None

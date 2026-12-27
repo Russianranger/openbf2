@@ -107,7 +107,9 @@ public final class LauncherActivity extends Activity {
         });
         makeDeployment(page("Offline co-op"));
         makeControls(page("Controls"));
-        career = text(page("Offline career"), "", 18, PAPER, false);
+        LinearLayout careers = page("Offline career");
+        button(careers, "Project Reality service record", () -> openReality(true), false);
+        career = text(careers, "", 18, PAPER, false);
         makeLan(page("Local network"));
         makeSetup(page("Game setup"));
         setContentView(PadMenuFrame.wrap(shell));
@@ -418,14 +420,16 @@ public final class LauncherActivity extends Activity {
         button(box, "Join LAN server", () -> launch(Mode.LAN), true);
         button(box, "Host LAN Conquest", this::chooseHostMap, false);
     }
-    private void openReality() {
+    private void openReality() { openReality(false); }
+    private void openReality(boolean record) {
         if (picker.isImporting()) { status.setText("Wait for the BF2 import to finish."); return; }
         try {
             if (GameSession.isActive(this)) {
                 status.setText("End the current BF2 match before opening Project Reality.");
                 return;
             }
-            startActivity(new Intent().setClassName(this, "io.github.sami16kazah.openbf2.SetupActivity"));
+            startActivity(new Intent().setClassName(this, "io.github.sami16kazah.openbf2.SetupActivity")
+                    .putExtra("career", record));
         } catch (java.io.IOException ex) {
             status.setText("Unable to check the current match. " + ex.getMessage());
         }

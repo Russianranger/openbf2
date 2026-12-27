@@ -11,6 +11,8 @@ import java.util.Locale;
 
 /** [CHOSEN, not recovered] Only imported, complete Project Reality co-op layers may be hosted. */
 final class RealityData {
+    static final int MAX_MAPS = 16;
+    static final int[] LIMITS = {0, 10, 15, 20, 30, 45, 60, 90};
     interface Progress { void report(String text); }
     private RealityData() {}
 
@@ -62,7 +64,7 @@ final class RealityData {
         List<PrMatch.Map> maps = new ArrayList<>();
         if (!issue(game).isEmpty()) return maps;
         for (PrMatch.Map map : PrMatch.maps(game)) {
-            map.layers.removeIf(layer -> !layer.bots());
+            map.layers.removeIf(layer -> !layer.bots() || layer.size > 128);
             if (!map.layers.isEmpty()) maps.add(map);
         }
         return maps;
@@ -71,14 +73,42 @@ final class RealityData {
     /** Validate again in the new SDL process. Never follow an address from an older match file. */
     static PrMatch checked(File game) throws IOException {
         PrMatch match = PrMatch.load(game);
-        if (!match.address.isEmpty() || match.maps.size() != 1) throw new IOException("Select a local PR match.");
-        PrMatch.Entry entry = match.maps.get(0);
-        PrMatch.Map map = PrMatch.map(maps(game), entry.map);
-        if (map == null || !entry.mode.equals(PrMatch.COOP) || map.layer(entry.mode, entry.size) == null)
-            throw new IOException("This co-op layer is unavailable. Select an installed map.");
-        match.rounds = 1;
-        match.minutes = 0;
+        if (!match.address.isEmpty() || match.maps.isEmpty() || match.maps.size() > MAX_MAPS)
+            throw new IOException("Select 1–16 local PR maps.");
+        if (match.rounds < 1 || match.rounds > 5 || java.util.Arrays.binarySearch(LIMITS, match.minutes) < 0)
+            throw new IOException("Invalid round settings.");
+        List<PrMatch.Map> available = maps(game);
+        for (PrMatch.Entry entry : match.maps) {
+            PrMatch.Map map = PrMatch.map(available, entry.map);
+            if (map == null || !mapFolder(entry.map) || !entry.mode.equals(PrMatch.COOP)
+                    || map.layer(entry.mode, entry.size) == null)
+                throw new IOException("An unavailable map or layer is in the rotation.");
+        }
         return match;
+    }
+
+    static String schedule(List<PrMatch.Entry> entries) {
+        StringBuilder result = new StringBuilder();
+        for (PrMatch.Entry entry : entries)
+            result.append(entry.map).append('/').append(entry.size).append('\n');
+        return result.toString();
+    }
+
+    static List<PrMatch.Entry> restore(String saved, List<PrMatch.Map> maps) {
+        List<PrMatch.Entry> entries = new ArrayList<>();
+        for (String line : saved.split("\n")) {
+            if (entries.size() >= MAX_MAPS) break;
+            int index = line.indexOf('/');
+            if (index < 1) continue;
+            PrMatch.Map map = PrMatch.map(maps, line.substring(0, index));
+            if (map == null) continue;
+            try {
+                int size = Integer.parseInt(line.substring(index + 1));
+                if (map.layer(PrMatch.COOP, size) != null)
+                    entries.add(new PrMatch.Entry(map.folder, PrMatch.COOP, size));
+            } catch (NumberFormatException ignored) { /* skip stale selections */ }
+        }
+        return entries;
     }
 
     // Apply the override only inside our copy. Keep other PR script commands and line endings intact.

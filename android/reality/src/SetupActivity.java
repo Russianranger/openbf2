@@ -44,7 +44,13 @@ public final class SetupActivity extends Activity {
     private List<PrMatch.Map> maps = new ArrayList<>();
     private PrMatch.Map map;
     private PrMatch.Layer layer;
-    private int bots, skill, fps, quality, touch;
+    private int bots, skill, fps, quality, touch, rounds, minutes, hud;
+    private boolean trace;
+    private final List<PrMatch.Entry> rotation = new ArrayList<>();
+    private Button scheduleButton, roundsButton, limitButton, hudButton, traceButton;
+    private TextView recordSummary;
+    private PrCareer.Record record;
+    private boolean showRecord;
     private File game;
     private boolean busy;
     private volatile boolean stopped, closing;
@@ -70,6 +76,11 @@ public final class SetupActivity extends Activity {
         quality = prefs.getInt("quality", 0);
         fps = prefs.getInt("cap", 60);
         touch = prefs.getInt("touch", TouchSettings.TOUCH_AUTO);
+        rounds = prefs.getInt("rounds", 1);
+        minutes = prefs.getInt("minutes", 0);
+        hud = prefs.getInt("hud", 1);
+        trace = prefs.getBoolean("trace", false);
+        showRecord = state == null && getIntent().getBooleanExtra("career", false);
 
         LinearLayout root = column();
         root.setBackgroundColor(INK);
@@ -86,22 +97,35 @@ public final class SetupActivity extends Activity {
         summary = label(deploy, "Checking installed maps…", 14, MUTED);
         mapButton = option(deploy, this::pickMap);
         layerButton = option(deploy, this::pickLayer);
+        scheduleButton = option(deploy, this::editRotation);
         botsButton = option(deploy, this::pickBots);
         skillButton = option(deploy, () -> {
             String[] names = new String[10];
             for (int i = 0; i < names.length; i++) names[i] = (i + 1) * 10 + "%";
             choose("Bot skill", names, i -> skill = (i + 1) * 10);
         });
-        label(deploy, "One round. PR uses its own kits and squads. BFHQ stays separate.", 13, MUTED);
+        roundsButton = option(deploy, () -> choose("Rounds on each map",
+                new String[]{"1", "2", "3", "4", "5"}, i -> rounds = i + 1));
+        limitButton = option(deploy, () -> {
+            String[] names = new String[RealityData.LIMITS.length];
+            for (int i = 0; i < names.length; i++) names[i] = timeLabel(RealityData.LIMITS[i]);
+            choose("Round time limit", names, i -> minutes = RealityData.LIMITS[i]);
+        });
+        label(deploy, "The selected map opens the rotation. The list repeats until you leave the match.", 13, MUTED);
         label(setup, "02     PROJECT REALITY  1.9   /   PREVIEW", 13, GOLD);
+        button(setup, "Service record and achievements", this::career, false);
+        recordSummary = label(setup, "Loading local record…", 13, MUTED);
         Button add = button(setup, "Import PR or add maps", this::pick, false);
         actions.add(add);
         label(setup, "Choose the folder with mods, python and pylib-2.7.12.zip, or setup.exe and its .bin files. Your originals stay in place.", 13, MUTED);
         capButton = option(setup, () -> choose("Frame rate", Graphics.FPS_NAMES, i -> fps = Graphics.FPS_CAPS[i]));
         graphicsButton = option(setup, () -> choose("Native resolution  ·  Detail", Graphics.NAMES, i -> quality = i));
         padButton = option(setup, () -> choose("Touch controls", TOUCH, i -> touch = i));
+        actions.add(button(setup, "Vehicle and flight controls", this::vehicles, false));
+        hudButton = option(setup, () -> choose("Extra HUD information", HUD, i -> hud = i));
+        traceButton = option(setup, () -> { trace = !trace; redraw(); });
         button(setup, "Export game logs", () -> BF2LogExporter.request(this), false);
-        label(setup, "D-pad up opens spawn. Left opens squads. Tap B to crouch, hold for prone. Press Back twice to leave.", 13, MUTED);
+        label(setup, "D-pad up opens spawn. Left opens squads. Tap B to crouch, hold for prone. In vehicles, D-pad down changes seat, X deploys smoke or flares and holding Y exits. Press Back twice to leave.", 13, MUTED);
         LinearLayout bottom = row(root);
         status = label(bottom, "", 13, TEXT);
         status.setMaxLines(3);
@@ -114,13 +138,80 @@ public final class SetupActivity extends Activity {
         scan("");
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        worker.execute(() -> {
+            try {
+                PrCareer.Record latest = PrCareer.read(this);
+                post(() -> {
+                    record = latest;
+                    String headline = latest.headline();
+                    if (latest.added > 0 && !latest.recent.isEmpty())
+                        headline += "\nLast round    ·    " + latest.recent.get(0);
+                    recordSummary.setText(headline);
+                    if (showRecord) { showRecord = false; career(); }
+                });
+            } catch (Exception e) {
+                android.util.Log.e("ThorPR", "PR record unavailable", e);
+                post(() -> {
+                    record = null;
+                    showRecord = false;
+                    recordSummary.setText("Unable to read PR results. They will be checked on the next launch.");
+                });
+            }
+        });
+    }
+    private void career() {
+        if (record == null) { status.setText(recordSummary.getText()); return; }
+        PadMenuFrame.show(new AlertDialog.Builder(this).setTitle("PR service record")
+                .setMessage(record.details()).setPositiveButton("Close", null).create());
+    }
+
+    private static String timeLabel(int minutes) { return minutes == 0 ? "Map default" : minutes + " min"; }
+    private void vehicles() {
+        TouchSettings config = TouchSettings.load(this);
+        String[] controls = {
+            "Turret sensitivity   /   " + config.turret + "%",
+            "Flight sensitivity   /   " + config.flight + "%",
+            "Invert flight pitch   /   " + (config.invertFlight ? "On" : "Off"),
+            "Helicopter tilt assist   /   " + (config.heliTilt ? "On" : "Off")
+        };
+        choose("Vehicles   ·   Right stick and touch", controls, which -> {
+            if (which < 2) {
+                choose(which == 0 ? "Turret sensitivity" : "Flight sensitivity",
+                    new String[]{"50%", "75%", "100%", "125%", "150%", "175%", "200%"}, i -> {
+                        if (which == 0) config.turret = 50 + 25 * i;
+                        else config.flight = 50 + 25 * i;
+                        config.save(this);
+                        vehicles();
+                    });
+            } else {
+                if (which == 2) config.invertFlight = !config.invertFlight;
+                else config.heliTilt = !config.heliTilt;
+                config.save(this);
+                vehicles();
+            }
+        });
+    }
+    private static final String[] HUD = {"Off", "Vehicle crew", "Crew and ammo", "Crew, ammo and FPS"};
     private static final String[] TOUCH = {"Show", "Auto-hide with controller", "Hide"};
     private void redraw() {
         boolean ready = map != null && layer != null;
-        summary.setText(ready ? maps.size() + " co-op maps  /  " + PrImport.gb(PrImport.free(game)) + " free"
+        summary.setText(ready ? maps.size() + (maps.size() == 1 ? " co-op map" : " co-op maps")
+                + "  /  " + PrImport.gb(PrImport.free(game)) + " free"
                 : "No playable co-op maps installed");
         mapButton.setText(ready ? map.title : "Select map");
         layerButton.setText(ready ? layer.name : "Select co-op layer");
+        if (ready) {
+            PrMatch.Entry first = new PrMatch.Entry(map.folder, layer.mode, layer.size);
+            if (rotation.isEmpty()) rotation.add(first);
+            else rotation.set(0, first);
+        }
+        scheduleButton.setText("Map rotation   /   " + rotation.size() + (rotation.size() == 1 ? " map" : " maps"));
+        roundsButton.setText("Rounds per map   /   " + rounds);
+        limitButton.setText("Round limit   /   " + timeLabel(minutes));
+        hudButton.setText("Extra HUD   /   " + HUD[hud]);
+        traceButton.setText("Detailed script logs   /   " + (trace ? "On" : "Off"));
         botsButton.setText("Bots   /   " + bots + " total");
         skillButton.setText("Bot skill   /   " + skill + "%");
         capButton.setText("Frame limit   /   " + (fps == 0 ? "Off" : fps + " FPS"));
@@ -129,12 +220,15 @@ public final class SetupActivity extends Activity {
         for (Button b : options) b.setEnabled(!busy);
         for (Button b : actions) b.setEnabled(!busy);
         mapButton.setEnabled(ready && !busy);
+        scheduleButton.setEnabled(ready && !busy);
         layerButton.setEnabled(ready && !busy && map.layers.size() > 1);
         start.setEnabled(ready && !busy);
         if (!busy) {
             SharedPreferences.Editor edit = prefs.edit().putInt("bots", bots).putInt("skill", skill)
-                    .putInt("quality", quality).putInt("cap", fps).putInt("touch", touch);
-            if (ready) edit.putString("map", map.folder).putInt("layer", layer.size);
+                    .putInt("quality", quality).putInt("cap", fps).putInt("touch", touch)
+                    .putInt("rounds", rounds).putInt("minutes", minutes).putInt("hud", hud).putBoolean("trace", trace);
+            if (ready) edit.putString("map", map.folder).putInt("layer", layer.size)
+                    .putString("rotation", RealityData.schedule(rotation));
             edit.apply();
         }
     }
@@ -158,6 +252,9 @@ public final class SetupActivity extends Activity {
                 if (map == null && !maps.isEmpty()) map = maps.get(0);
                 layer = map == null ? null : map.layer(PrMatch.COOP, prefs.getInt("layer", -1));
                 if (layer == null && map != null) layer = map.layers.get(0);
+                rotation.clear();
+                rotation.addAll(RealityData.restore(prefs.getString("rotation", ""), maps));
+                if (!rotation.isEmpty()) selectFirst();
                 String text = !issue.isEmpty() ? issue : map == null ? "Add a co-op map with both archives and its description."
                         : "Ready for offline play. The first load can take several minutes.";
                 working(false, false, note.isEmpty() ? text : note + "  " + text);
@@ -174,6 +271,58 @@ public final class SetupActivity extends Activity {
         for (int i = 0; i < names.length; i++) names[i] = map.layers.get(i).name;
         choose(map.title, names, i -> layer = map.layers.get(i));
     }
+    private void selectFirst() {
+        PrMatch.Entry first = rotation.get(0);
+        map = PrMatch.map(maps, first.map);
+        layer = map.layer(first.mode, first.size);
+    }
+    private String entryLabel(PrMatch.Entry entry) {
+        PrMatch.Map level = PrMatch.map(maps, entry.map);
+        return level.title + "   /   " + level.layer(entry.mode, entry.size).name.replace("Co-op with bots, ", "");
+    }
+    private void editRotation() {
+        String[] entries = new String[rotation.size()];
+        for (int i = 0; i < entries.length; i++)
+            entries[i] = (i + 1) + "     " + entryLabel(rotation.get(i));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Map rotation  ·  " + entries.length + " / 16")
+                .setItems(entries, (d, at) -> changeEntry(at)).setPositiveButton("Done", null);
+        if (rotation.size() < RealityData.MAX_MAPS)
+            dialog.setNeutralButton("Add map", (d, i) -> addEntry());
+        PadMenuFrame.show(dialog.create());
+    }
+    private void addEntry() {
+        String[] names = new String[maps.size()];
+        for (int i = 0; i < names.length; i++) names[i] = maps.get(i).title;
+        choose("Add a co-op map", names, at -> {
+            PrMatch.Map level = maps.get(at);
+            String[] layers = new String[level.layers.size()];
+            for (int i = 0; i < layers.length; i++) layers[i] = level.layers.get(i).name;
+            choose(level.title, layers, index -> {
+                PrMatch.Layer choice = level.layers.get(index);
+                rotation.add(new PrMatch.Entry(level.folder, choice.mode, choice.size));
+                editRotation();
+            });
+        });
+    }
+    private void changeEntry(int at) {
+        List<String> ops = new ArrayList<>();
+        if (at > 0) ops.add("Start here");
+        if (at > 1) ops.add("Move up");
+        if (at + 1 < rotation.size()) ops.add("Move down");
+        if (rotation.size() > 1) ops.add("Remove from rotation");
+        if (ops.isEmpty()) { editRotation(); return; }
+        choose(entryLabel(rotation.get(at)), ops.toArray(new String[0]), selected -> {
+            switch (ops.get(selected)) {
+                case "Start here": java.util.Collections.rotate(rotation, -at); break;
+                case "Move up": java.util.Collections.swap(rotation, at, at - 1); break;
+                case "Move down": java.util.Collections.swap(rotation, at, at + 1); break;
+                case "Remove from rotation": rotation.remove(at); break;
+                default: throw new IllegalStateException("Unknown rotation operation");
+            }
+            selectFirst();
+            editRotation();
+        });
+    }
     private void pickBots() {
         String[] names = new String[PrMatch.MOST_PLAYERS - 1];
         for (int i = 0; i < names.length; i++) names[i] = (i + 1) + (i == 0 ? " bot" : " bots");
@@ -187,7 +336,9 @@ public final class SetupActivity extends Activity {
         working(true, false, "Preparing " + map.title + "…");
         PrMatch match = new PrMatch();
         match.name = getSharedPreferences("openbf2", MODE_PRIVATE).getString("player", "Player");
-        match.maps.add(new PrMatch.Entry(map.folder, layer.mode, layer.size));
+        match.maps.addAll(rotation);
+        match.rounds = rounds;
+        match.minutes = minutes;
         worker.execute(() -> {
             try {
                 match.save(game);
@@ -201,7 +352,7 @@ public final class SetupActivity extends Activity {
                 settings.save(this);
                 post(() -> {
                     working(false, false, "Ready for offline play.");
-                    startActivity(new Intent(this, GameActivity.class));
+                    startActivity(new Intent(this, GameActivity.class).putExtra("hud", hud).putExtra("trace", trace));
                 });
             } catch (Exception e) { post(() -> scan("Cannot deploy. " + e.getMessage())); }
         });

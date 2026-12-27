@@ -33,6 +33,7 @@ if ! grep -q 'OUTPUT_NAME pr_ai$' engine/CMakeLists.txt; then
     sed -i 's/OUTPUT_NAME aidll$/OUTPUT_NAME pr_ai/' engine/CMakeLists.txt
 fi
 grep -q 'aiDll = "pr_ai.so";' engine/Code/BF2/Game/Main/BF2Engine.cpp
+python3 "$here/native/prepare.py" engine
 
 # Run the pinned container recipe on a Linux NDK host. Keep its dependency
 # checksums, CMake switches and shader patches, without building the donor APK.

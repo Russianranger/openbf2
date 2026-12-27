@@ -1,20 +1,84 @@
 --- FpsPad.java
 +++ FpsPad.java
-@@ -612,2 +612,3 @@
+@@ -342,2 +342,3 @@
+         super(c);
++        traceFlight = c instanceof GameActivity && ((GameActivity)c).getIntent().getBooleanExtra("trace", false);
+         settings = TouchSettings.load(c);
+@@ -589,3 +590,4 @@
+         }
+-        layout();
++        // Keep polling input and seat changes. No touch targets need placing while hidden.
++        if (!hidden() || tracks.size() != 0) layout();
+         if (wakeHeldBack) {
+@@ -596,3 +598,3 @@
+         service();
+-        invalidate();
++        if (!hidden()) invalidate();
+     }
+@@ -612,2 +614,4 @@
          sit = s;
 +        padStance = null;
++        padExit = null;
          pendingSit = 0;
-@@ -979,2 +980,3 @@
+@@ -979,2 +983,4 @@
          padHeld.clear();
 +        padStance = null;
++        padExit = null;
          stickMask = 0;
-@@ -3090,4 +3092,18 @@
+@@ -1657,2 +1663,3 @@
+             peripheralAt = 0;                        // a finger brings the hidden controls back
++            layout();
+             invalidate();
+@@ -2949,3 +2956,3 @@
+         float uR = clamp1((wantRateR - attRollRate) / 45f * gain, 0.8f);
+-        if (now - heliLogAt >= 1000) {                                    // one line a second for tuning
++        if (traceFlight && now - heliLogAt >= 1000) {
+             heliLogAt = now;
+@@ -2958,3 +2965,3 @@
+         // mouse right rolls right; mouse down lowers a helicopter's nose (tiltSignP)
+-        return new float[] {tiltSignR * uR * rate, tiltSignP * uP * rate};
++        return stickRate(tiltSignR * uR * rate, tiltSignP * uP * rate);
+     }
+@@ -3022,3 +3029,11 @@
+         }
+-        return new float[] {padCurve(padRX) * rate, padCurve(padRY) * rate * yScale};
++        return stickRate(padCurve(padRX) * rate, padCurve(padRY) * rate * yScale);
++    }
++
++    // Both callers consume these values immediately on the UI thread.
++    private final float[] stickRates = new float[2];
++    private float[] stickRate(float horizontal, float vertical) {
++        stickRates[0] = horizontal;
++        stickRates[1] = vertical;
++        return stickRates;
+     }
+@@ -3090,4 +3105,38 @@
      private static final int PAD_WHEEL = -1, PAD_SPRINT = -2;
 +    // [CHOSEN, not recovered] Share the touch stance state. A second B tap
 +    // stands, a 400 ms hold goes prone, and vehicle B remains a held key.
 +    private Track padStance;
++    private final boolean traceFlight;
++    private Track padExit;
++    private int exitSeat;
 
      private void padButton(int code, boolean down) {
++        if (code == KeyEvent.KEYCODE_BUTTON_Y && padExit != null) {
++            if (!down) padExit = null;
++            return;
++        }
++        if (down && mode == MODE_PLAY && kind() == 3 && alive()) {
++            if (code == KeyEvent.KEYCODE_BUTTON_Y) {
++                padExit = new Track();
++                exitSeat = seat();
++                padExit.holdUntil = now + Math.max(350L, exitHold());
++                return;
++            }
++            if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
++                int next = nextFreeSeat();
++                if (next >= 0) selectSeat(next);
++                return;
++            }
++        }
 +        if (code == KeyEvent.KEYCODE_BUTTON_B && padStance != null) {
 +            if (!down) padStance = null;
 +            return;
@@ -27,13 +91,17 @@
 +            return;
 +        }
          if (!down) {
-@@ -3118,3 +3134,4 @@
+@@ -3115,6 +3164,7 @@
+             case KeyEvent.KEYCODE_BUTTON_B: return play ? CTRL : ESC;
+-            case KeyEvent.KEYCODE_BUTTON_X: return play ? KR : ENTER;
++            case KeyEvent.KEYCODE_BUTTON_X: return play ? (kind() == 3 && bit(pw, 11) ? KX : KR) : ENTER;
+             case KeyEvent.KEYCODE_BUTTON_Y: return play ? KE : RMB;
              case KeyEvent.KEYCODE_BUTTON_L1: return play ? KQ : 0;
 -            case KeyEvent.KEYCODE_BUTTON_R1: return play ? (sit == FOOT ? PAD_WHEEL : KF) : 0;
 +            case KeyEvent.KEYCODE_BUTTON_R1: return play ? (sit == FOOT ? PAD_WHEEL : KF)
 +                    : (mode == MODE_HUD && hudMode != 1 ? KN : 0);
              case KeyEvent.KEYCODE_BUTTON_L2: return RMB;                // pads that report the triggers as buttons
-@@ -3125,5 +3142,5 @@
+@@ -3125,5 +3175,5 @@
              case KeyEvent.KEYCODE_BUTTON_SELECT: return TAB;
 -            case KeyEvent.KEYCODE_DPAD_UP: return play ? KZ : UP;
 +            case KeyEvent.KEYCODE_DPAD_UP: return play ? ENTER : UP;
@@ -41,13 +109,18 @@
 -            case KeyEvent.KEYCODE_DPAD_LEFT: return play ? KT : KeyEvent.KEYCODE_DPAD_LEFT;
 +            case KeyEvent.KEYCODE_DPAD_LEFT: return play ? CAPS : KeyEvent.KEYCODE_DPAD_LEFT;
              case KeyEvent.KEYCODE_DPAD_RIGHT: return play ? KM : KeyEvent.KEYCODE_DPAD_RIGHT;
-@@ -3251,2 +3268,3 @@
+@@ -3251,2 +3301,7 @@
      private void service() {
++        if (padExit != null) {
++            if (mode != MODE_PLAY || kind() != 3 || !alive() || seat() != exitSeat) padExit = null;
++            else if (!padExit.done && now >= padExit.holdUntil) exitNow(padExit);
++        }
 +        if (padStance != null && !padStance.done && now >= padStance.holdUntil) prone(padStance);
          holdTimers();
-@@ -3271,3 +3289,4 @@
+@@ -3271,3 +3326,5 @@
          pumpAll();
 -        boolean busy = tracks.size() > 0 || keysBusy() || hudBtn != 0 || roseWaitKey != 0 || keyboardAt != 0
 +        boolean busy = (padStance != null && !padStance.done)
++                || (padExit != null && !padExit.done)
 +                || tracks.size() > 0 || keysBusy() || hudBtn != 0 || roseWaitKey != 0 || keyboardAt != 0
                  || secondTickAt != 0 || aimWish != zoomed

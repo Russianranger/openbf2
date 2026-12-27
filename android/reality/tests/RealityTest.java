@@ -71,6 +71,79 @@ public class RealityTest {
         assertTrue(new File(game, "mods/pr/openbf2/pylib-2.7.12.zip").delete());
         assertFalse(RealityData.issue(game).isEmpty());
     }
+    @Test public void rotationKeepsOrderAndRejectsStaleLayersAndLimits() throws Exception {
+        File game = dir();
+        fixture(game);
+        List<PrMatch.Map> maps = RealityData.maps(game);
+        PrMatch match = new PrMatch();
+        match.rounds = 3;
+        match.minutes = 20;
+        match.maps.addAll(RealityData.restore("test_map/32\nmissing/64\ntest_map/16\ntest_map/64\n", maps));
+        assertEquals("test_map/32\ntest_map/64\n", RealityData.schedule(match.maps));
+        match.save(game);
+        PrMatch checked = RealityData.checked(game);
+        assertEquals(20, checked.minutes);
+        checked.writeServer(new File(game, "server"), new File(game, "levels"));
+        assertTrue(read(game, "server").contains("sv.roundsPerMap 3"));
+        assertEquals("maplist.append \"test_map\" \"gpm_coop\" 32\n"
+                + "maplist.append \"test_map\" \"gpm_coop\" 64\n", read(game, "levels"));
+        match.minutes = 13;
+        match.save(game);
+        try { RealityData.checked(game); fail("bad time accepted"); } catch (IOException expected) {}
+        match.minutes = 0;
+        match.maps.add(new PrMatch.Entry("test_map", "gpm_cq", 16));
+        match.save(game);
+        try { RealityData.checked(game); fail("non co-op tail accepted"); } catch (IOException expected) {}
+        match.maps.remove(2);
+        while (match.maps.size() < 17) match.maps.add(match.maps.get(0));
+        match.save(game);
+        try { RealityData.checked(game); fail("too many layers"); } catch (IOException expected) {}
+    }
+    @Test public void careerCommitsCompleteResultsOnceAndSurvivesReopen() throws Exception {
+        android.content.Context c = RuntimeEnvironment.getApplication();
+        String base = PrCareer.sessionPrefix(c);
+        String win = "PR1\t1800000000\ttest_map\t64\t1\t1\t25\t6\t10\t2\t320\n";
+        File receipt = new File(base + "-1.round");
+        File destination = receipt.getParentFile();
+        put(destination, receipt.getName(), win);
+        put(destination, receipt.getName() + ".part", win);
+        put(destination, new File(base + "-2.round").getName(), "PR1\ttruncated");
+        PrCareer.Record first = PrCareer.read(c);
+        assertEquals(1, first.rounds);
+        assertEquals(1, first.added);
+        assertEquals(1, first.wins);
+        assertEquals(1, first.rejected);
+        assertTrue(first.details().contains("Marksman   ·   Earned"));
+        assertTrue(first.details().contains("Squad support   ·   Earned"));
+        assertFalse(receipt.exists());
+        put(destination, receipt.getName(), win);
+        put(destination, new File(base + "-3.round").getName(),
+                "PR1\t1800000001\ttest_map\t32\t2\t1\t-4\t-2\t1\t4\t600\n");
+        PrCareer.Record next = PrCareer.read(c);
+        assertEquals(2, next.rounds);
+        assertEquals(1, next.added);
+        assertEquals(1, next.maps);
+        assertEquals(21, next.score);
+        assertEquals(4, next.teamwork);
+        assertEquals(11, next.kills);
+        assertEquals(6, next.deaths);
+        assertEquals(920, next.seconds);
+        assertTrue(next.recent.get(0).startsWith("Loss"));
+        assertEquals(0, PrCareer.read(c).added);
+        assertEquals(2, PrCareer.read(c).rounds);
+    }
+    @Test public void hudOnlyReportsAvailableDataAndClearsForSightsAndDeath() {
+        int foot = 2 | 8, tank = 3 | 8 | 2048, ammo = 65 | (24 << 8) | (3 << 16);
+        assertEquals("", PrHud.label(0, tank, ammo, 7, 0, 60));
+        assertEquals("", PrHud.label(1, foot, ammo, 0, 15, 60));
+        assertEquals("24 RDS  /  3 MAG", PrHud.label(2, foot, ammo, 0, 15, 60));
+        assertEquals("", PrHud.label(3, foot, ammo | 4, 0, 15, 60));
+        assertEquals("", PrHud.label(3, foot | 16, ammo, 0, 15, 60));
+        assertEquals("", PrHud.label(2, foot, ammo | (255 << 8), 0, 15, 60));
+        assertEquals("TANK   F1   1 FREE   X SMOKE", PrHud.label(2, tank, ammo, 0x307, 0, 60));
+        assertEquals("HELI   F1   FULL   X FLARES   58 FPS",
+                PrHud.label(3, tank | (3 << 24), 0, 0x303, 2, 58));
+    }
     @Test public void repeatedSettingsStayInPr() throws Exception {
         File root = dir();
         File game = new File(root, "ProjectReality");
@@ -182,6 +255,45 @@ public class RealityTest {
         tick(pad, 500);
         assertEquals(2, Collections.frequency(sent, KeyEvent.KEYCODE_Z));
     }
+    @Test @Config(shadows = InputSink.class)
+    public void crewButtonsSkipTakenSeatsAndCancelUnsafeExits() {
+        FpsPad pad = new FpsPad(RuntimeEnvironment.getApplication());
+        ReflectionHelpers.setField(pad, "mode", TouchLayout.MODE_PLAY);
+        ReflectionHelpers.setField(pad, "sit", TouchLayout.TANK);
+        int tank = 3 | 8 | 2048, y = KeyEvent.KEYCODE_BUTTON_Y;
+        pad.setState(tank, 0, 0x307, 0);
+        List<Integer> sent = InputSink.events;
+        sent.clear();
+        tick(pad, 500);
+        press(pad, KeyEvent.KEYCODE_DPAD_DOWN, true);
+        press(pad, KeyEvent.KEYCODE_DPAD_DOWN, false);
+        press(pad, KeyEvent.KEYCODE_BUTTON_X, true);
+        press(pad, KeyEvent.KEYCODE_BUTTON_X, false);
+        tick(pad, 250);
+        assertTrue(sent.contains(KeyEvent.KEYCODE_F3));
+        assertTrue(sent.contains(KeyEvent.KEYCODE_X));
+        assertFalse(sent.contains(KeyEvent.KEYCODE_R));
+        sent.clear();
+        press(pad, y, true);
+        tick(pad, 120);
+        press(pad, y, false);
+        tick(pad, 700);
+        press(pad, y, true);
+        pad.setState(tank | (2 << 16), 0, 0x607, 0);
+        tick(pad, 700);
+        press(pad, y, false);
+        press(pad, y, true);
+        pad.onWindowFocusChanged(false);
+        tick(pad, 700);
+        assertFalse(sent.contains(KeyEvent.KEYCODE_E));
+        ReflectionHelpers.setField(pad, "mode", TouchLayout.MODE_PLAY);
+        press(pad, y, true);
+        tick(pad, 700);
+        tick(pad, 700);
+        press(pad, y, false);
+        assertEquals(1, Collections.frequency(sent, KeyEvent.KEYCODE_E));
+        assertTrue(sent.contains(-KeyEvent.KEYCODE_E));
+    }
     private static View find(View v, String label) {
         if (v instanceof TextView && ((TextView)v).getText().toString().startsWith(label)) return v;
         if (v instanceof ViewGroup) {
@@ -197,6 +309,109 @@ public class RealityTest {
         ExecutorService executor = ReflectionHelpers.getField(screen, "worker");
         executor.submit(() -> {}).get(15, TimeUnit.SECONDS);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+    private static android.app.AlertDialog dialog() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        android.app.AlertDialog d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(d.isShowing());
+        return d;
+    }
+    private static void item(int index) {
+        android.widget.ListView items = dialog().getListView();
+        items.performItemClick(items.getAdapter().getView(index, null, items), index, index);
+    }
+    @Test public void rotationAndVehicleSettingsSurviveLauncherRecreation() throws Exception {
+        File game = SetupActivity.gameDir(RuntimeEnvironment.getApplication());
+        fixture(game);
+        org.robolectric.android.controller.ActivityController<SetupActivity> flow =
+                Robolectric.buildActivity(SetupActivity.class).setup();
+        SetupActivity a = flow.get();
+        settle(a);
+        View root = a.getWindow().getDecorView();
+        find(root, "Map rotation").performClick();
+        dialog().getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+        item(0);
+        item(1);
+        item(1);
+        item(0); // Start with the second layer.
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        find(root, "Rounds per map").performClick();
+        item(2);
+        find(root, "Round limit").performClick();
+        item(3);
+        find(root, "Vehicle and flight").performClick();
+        item(0);
+        item(4);
+        item(2);
+        dialog().dismiss();
+        find(root, "Extra HUD").performClick();
+        item(3);
+        find(root, "Detailed script logs").performClick();
+        assertTrue(((TextView)find(root, "Detailed script logs")).getText().toString().endsWith("On"));
+        flow.pause().stop().destroy();
+        flow = Robolectric.buildActivity(SetupActivity.class).setup();
+        a = flow.get();
+        settle(a);
+        root = a.getWindow().getDecorView();
+        find(root, "Deploy").performClick();
+        settle(a);
+        PrMatch match = RealityData.checked(game);
+        assertEquals("test_map/64\ntest_map/32\n", RealityData.schedule(match.maps));
+        assertEquals(3, match.rounds);
+        assertEquals(20, match.minutes);
+        assertEquals(150, TouchSettings.load(a).turret);
+        assertTrue(TouchSettings.load(a).invertFlight);
+        Intent launch = Shadows.shadowOf(a).getNextStartedActivity();
+        assertEquals(3, launch.getIntExtra("hud", -1));
+        assertTrue(launch.getBooleanExtra("trace", false));
+        flow.pause().stop().destroy();
+    }
+    @Test public void hudUpdatesWhenVisibleAndDropsStaleLabels() {
+        android.app.Activity a = Robolectric.buildActivity(android.app.Activity.class).setup().get();
+        a.getIntent().putExtra("hud", 3);
+        android.widget.RelativeLayout parent = new android.widget.RelativeLayout(a);
+        PrHud hud = new PrHud(a, parent);
+        TextView strip = (TextView)parent.getChildAt(0);
+        int[] state = {10, 65 | (20 << 8) | (1 << 16), 65530 << 16, 0};
+        hud.update(true, -1, state);
+        assertEquals("20 RDS  /  1 MAG", strip.getText().toString());
+        android.os.SystemClock.sleep(1000);
+        state[2] = 54 << 16;
+        hud.update(true, -1, state);
+        assertTrue(strip.getText().toString().endsWith("60 FPS"));
+        hud.update(true, 2, state);
+        assertEquals(View.GONE, strip.getVisibility());
+        hud.update(true, -1, state);
+        assertEquals(View.VISIBLE, strip.getVisibility());
+        state[1] |= 4;
+        hud.update(true, -1, state);
+        assertEquals(View.GONE, strip.getVisibility());
+        state[0] = 11;
+        hud.update(true, -1, state);
+        assertTrue(strip.getText().toString().startsWith("TANK"));
+        hud.update(false, -1, state);
+        assertEquals(View.GONE, strip.getVisibility());
+    }
+    @Test public void returningFromTheGameImportsAndShowsTheLastRound() throws Exception {
+        org.robolectric.android.controller.ActivityController<SetupActivity> flow =
+                Robolectric.buildActivity(SetupActivity.class).setup();
+        SetupActivity screen = flow.get();
+        settle(screen);
+        View root = screen.getWindow().getDecorView();
+        assertNotNull(find(root, "Your first completed round"));
+        flow.pause();
+        File result = new File(PrCareer.sessionPrefix(screen) + "-1.round");
+        put(result.getParentFile(), result.getName(),
+                "PR1\t1800000000\ttest_map\t64\t1\t1\t25\t6\t10\t2\t320\n");
+        flow.resume();
+        settle(screen);
+        TextView line = (TextView)find(root, "1 round    ·    1 win");
+        assertTrue(line.getText().toString().contains("Last round"));
+        find(root, "Service record").performClick();
+        assertNotNull(find(dialog().getWindow().getDecorView(), "LOCAL CO-OP"));
+        dialog().dismiss();
+        flow.pause().stop().destroy();
     }
     @Test public void launcherRequiresDataAndDeploysToDedicatedActivity() throws Exception {
         org.robolectric.android.controller.ActivityController<SetupActivity> flow =
