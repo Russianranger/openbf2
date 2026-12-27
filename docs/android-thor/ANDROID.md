@@ -4,7 +4,7 @@ The ARM64 test application combines the Android SDL/Vulkan client from mackiller
 
 ## Update an existing installation
 
-Install 0.1.7 (version code 8) over 0.1.6 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
+Install the 0.1.8 test build (version code 9) over 0.1.7 or an earlier signed Thor build. Android checks the original signing identity before installing the update. An in-place update preserves imported game files and the private Offline career database.
 
 ## Play an offline round
 
@@ -13,8 +13,9 @@ Install 0.1.7 (version code 8) over 0.1.6 or an earlier signed Thor build. Andro
 3. Under **Starting tickets**, set either faction to 1–9,999 or leave its field blank to use the map default. **Set both from team 1** copies the first value to both factions. **Map defaults** clears both values for this map. The launcher remembers each map separately across its sizes, including imported layouts. Changes apply to the next offline deployment.
 4. Choose **Deploy**. At the team, kit and spawn screens, move the right stick and click with RT. The local server uses 50% bot difficulty. The game reads the music named in the map descriptor and fades it as gameplay starts.
 5. Under **Controls → Controller bindings**, assign a Battlefield action to a button or key. You can also assign an action to a hold. With the default Xbox layout, tap B to crouch, hold B for prone, then tap B to stand. Crouch also toggles on the touchscreen. The launcher remembers your **Show touch controls** setting.
-6. Tap the gear or hold Start to open the game options. **Return to game** closes the panel, **Export logs** opens the Android save dialog, and **Return to launcher** leaves the current match available. Use **Resume match** to return with updated controls. To switch maps, use **End current match**, confirm, then deploy again.
-7. Finish a bot round to credit the local soldier. Open **BFHQ** in the Battlefield 2 main menu to review career progress and earned badges, or use **Career** in the launcher for a summary. You can also start an eligible Singleplayer match from **Deployment → Battlefield 2 main menu**.
+6. In a match, **D-pad Up** toggles spawn and kit selection. **D-pad Left** toggles your squad or commander panel. Both work while you wait to respawn. Move the right stick and press RT to select an item. If you already use those directions, your bindings take priority.
+7. Tap the gear or hold Start to open the game options. During a match, **Spawn / kit selection** and **Squad / commander** are available here too, even with the touch controls hidden. **Return to game** closes the panel, **Export logs** opens the Android save dialog, and **Return to launcher** leaves the current match available. Use **Resume match** to return with updated controls. To switch maps, use **End current match**, confirm, then deploy again.
+8. Finish a bot round to credit the local soldier. Open **BFHQ** in the Battlefield 2 main menu to review career progress and earned badges, or use **Career** in the launcher for a summary. You can also start an eligible Singleplayer match from **Deployment → Battlefield 2 main menu**.
 
 The [controller guide](https://github.com/Russianranger/openbf2/blob/android-engine/docs/android-thor/CONTROLS.md) uses the logical button names from the Thor's Xbox mode. **LAN** hosts Conquest at the chosen map size or joins a compatible server. Joining may require a product key from your own installation.
 
@@ -25,7 +26,7 @@ Use a Linux x86-64 host, Git, Python 3, Make, CMake, Ninja, JDK 17 or 21, Androi
 ```sh
 android/build_thor.sh \
   --keystore /private/keys/openbf2.p12 --alias openbf2-thor \
-  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.6-arm64.apk \
+  --storepass /private/keys/store.pass --previous-apk /private/releases/OpenBF2-Thor-0.1.7-arm64.apk \
   --output out/OpenBF2-Thor-arm64.apk
 ```
 
@@ -38,6 +39,20 @@ The build checks out the pinned Android engine under `ports/android-engine`. It 
 | Russianranger Thor design baseline | `4af39ef4157bc1566a32bbb4021ad2f2c3c8a239` |
 | kr4uzi gameplay and bot engine | `02cc5ac818582689efe3452755f40e5f55edc2c7` |
 | mackillerGR Stage 3.7 Android branch | `aefe0f802d9969fa03c0ebad9c9af742dc6231fd` |
+
+## 0.1.8 test build for ammo, spawn and squad controls
+
+The Android HUD shows the primary weapon’s loaded rounds, a fill bar and the number of spare magazines when applicable. The counter stays visible with touch controls hidden. It clears when the weapon has no visible ammunition count, when you die or enter a menu, and while you are down.
+
+**Controller bindings** includes the spawn and kit selection action. Existing profiles receive the new defaults only on free directions and only for actions they have not already assigned. The update also corrects a D-pad axis error that sent Right when pressing Up.
+
+The ARM64 terrain cleanup fix uses native tree links and stops at the map’s sentinel. With a 128 GiB guest address range, the old library reproduced the reported fault at `libRendDX9.so+0x241fdc` with return address `+0x241ff4`. The updated renderer completed 100 creation and cleanup cycles under the same conditions.
+
+### Verification
+
+The signed test APK is 50,349,970 bytes with SHA-256 `7bcde882a47fdbcf849b531ff9e3f71319480ad1e7e8b51fc04a61aff236ab47`. Package, original signing certificate, version increase, 16 KiB alignment and all 16 packaged native libraries were checked. [Engine revision](https://github.com/Russianranger/openbf2/commit/d72028a12843571c10f651e5a9bb3d425e2913b3)
+
+The ARM64 tests exercised the packaged HUD filter through 16 spawn and squad transitions and passed 29 ammo, sight and optic checks. Android 13 UI tests covered controller profiles, the gear menu and ammo visibility. These tests use controlled input and weapon state. A live Thor round is still needed to check reloads, switching kits during respawn, joining a squad and exiting the map.
 
 ## 0.1.7 offline weapons and bot support
 
