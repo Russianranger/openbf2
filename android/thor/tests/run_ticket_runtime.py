@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--harness", type=Path, required=True)
 parser.add_argument("--sdl-java", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
+parser.add_argument("--reality", type=Path, help="Optional Project Reality WORK/out/thor")
 parser.add_argument("--mvn", default="mvn")
 parser.add_argument("--maven-arg", action="append", default=[])
 args = parser.parse_args()
@@ -41,10 +42,21 @@ with zipfile.ZipFile(out / "career-assets.apk", "w") as archive:
 (out / "src/main/AndroidManifest.xml").write_text(
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mackillergr.bf2">'
     '<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/><application/></manifest>')
-for name in ("TicketDeploymentTest", "DeploymentMenuTest", "OfflineCareerTest"):
+suite = ["TicketDeploymentTest", "DeploymentMenuTest", "OfflineCareerTest"]
+if args.reality:
+    pr = root / "android/reality"
+    for folder in (pr / "src", args.reality / "java"):
+        for src in folder.glob("*.java"):
+            shutil.copyfile(src, java / src.name)
+    path = out / "src/test/java/RealityTest.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(pr / "tests/RealityTest.java", path)
+for name in suite:
     target = out / "src/test/java" / package / (name + ".java")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tests / (name + ".java"), target)
+if args.reality:
+    suite.append("RealityTest")
 subprocess.run([args.mvn, "-f", str(out / "pom.xml"), *args.maven_arg,
                 "-DargLine=--add-opens=java.base/java.io=ALL-UNNAMED",
-                "-Dtest=TicketDeploymentTest,DeploymentMenuTest,OfflineCareerTest", "test"], check=True, cwd=out)
+                "-Dtest=" + ",".join(suite), "test"], check=True, cwd=out)

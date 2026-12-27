@@ -222,6 +222,7 @@ public final class LauncherActivity extends Activity {
         sizePicker = button(choices, "Map size", this::chooseSize, false);
         sizePicker.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1));
         button(map, "Battlefield 2 main menu", () -> launch(Mode.MENU), false);
+        button(map, "Project Reality  ·  Preview", this::openReality, false);
 
         text(roster, "BOT ROSTER", 14, GOLD, true).setLetterSpacing(.10f);
         for (int i = 0; i < 2; i++) {
@@ -417,6 +418,19 @@ public final class LauncherActivity extends Activity {
         button(box, "Join LAN server", () -> launch(Mode.LAN), true);
         button(box, "Host LAN Conquest", this::chooseHostMap, false);
     }
+    private void openReality() {
+        if (picker.isImporting()) { status.setText("Wait for the BF2 import to finish."); return; }
+        try {
+            if (GameSession.isActive(this)) {
+                status.setText("End the current BF2 match before opening Project Reality.");
+                return;
+            }
+            startActivity(new Intent().setClassName(this, "io.github.sami16kazah.openbf2.SetupActivity"));
+        } catch (java.io.IOException ex) {
+            status.setText("Unable to check the current match. " + ex.getMessage());
+        }
+    }
+
     private void makeSetup(LinearLayout box) {
         player = field(box, "Player name", prefs.getString("player", "Player"));
         turnip = check(box, "Use bundled Turnip driver", "turnip");
@@ -424,6 +438,7 @@ public final class LauncherActivity extends Activity {
         text(box, "30 FPS reduces power use. 60 FPS is the default. Resolution stays the same.", 13, MUTED, false);
         button(box, "Import Battlefield 2 installation", () -> picker.pick(), false);
         button(box, "Import bot map pack", () -> picker.pickMapPack(), false);
+        button(box, "Project Reality  ·  Import and play", this::openReality, false);
         previousFailure = text(box, "", 14, GOLD, false);
         button(box, "Export game logs", () -> BF2LogExporter.request(this), false);
     }

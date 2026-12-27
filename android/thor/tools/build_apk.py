@@ -64,6 +64,13 @@ def build(args, out):
     bt = sdk / "build-tools/35.0.0"
     jar = sdk / "platforms/android-35/android.jar"
     runtime = native_libraries(args.native_dir)
+    for name in ("libbf2_client_pr.so", "libdice_py27.so", "libpr_ai.so"):
+        library = args.reality / "lib" / name
+        if not library.is_file():
+            raise ValueError("Run android/reality/build.sh first. Missing " + str(library))
+        runtime[name] = library
+    if b"pr_ai.so\0" not in runtime["libbf2_client_pr.so"].read_bytes():
+        raise ValueError("The Project Reality client must select its own AI plugin")
     if hashlib.sha256(args.bundle.read_bytes()).hexdigest() != BUNDLE_SHA256:
         raise ValueError("Unexpected Stage 3 support bundle SHA-256")
     previous = apk_identity(bt, args.previous_apk) if args.previous_apk else None
@@ -73,6 +80,8 @@ def build(args, out):
     run(sys.executable, HERE / "tools/fetch_sdl_java.py", "--output", args.sdl_java)
     sources = sorted(HERE.joinpath("src").rglob("*.java")) + sorted(args.sdl_java.glob("*.java"))
     sources += sorted(args.career.joinpath("java").glob("*.java"))
+    sources += sorted(args.reality.joinpath("java").glob("*.java"))
+    sources += sorted(ROOT.joinpath("android/reality/src").rglob("*.java"))
     run(jdk / "javac", "-encoding", "UTF-8", "--release", "8",
         "-classpath", jar, "-d", classes, *sources)
     run(jdk / "jar", "cf", out / "classes.jar", "-C", classes, ".")
@@ -117,6 +126,8 @@ if __name__ == "__main__":
                         default=ROOT / "out/sdl-java/org/libsdl/app", help="Verified SDL 3.4.14 Java cache")
     parser.add_argument("--bundle", type=Path, default=ROOT / BUNDLE)
     parser.add_argument("--career", type=Path, default=ROOT / "android/offline-career")
+    parser.add_argument("--reality", type=Path, required=True,
+                        help="Isolated PR adapter output from android/reality/build.sh (WORK/out/thor)")
     parser.add_argument("--keystore", required=True, type=Path)
     parser.add_argument("--alias", required=True)
     parser.add_argument("--storepass", required=True, type=Path)

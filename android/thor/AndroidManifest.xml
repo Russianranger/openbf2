@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.russianranger.openbf2" android:versionCode="10" android:versionName="0.1.9">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.russianranger.openbf2" android:versionCode="11" android:versionName="0.2.0-preview">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="33"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -24,6 +24,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name="io.github.sami16kazah.openbf2.SetupActivity"
+            android:exported="false" android:screenOrientation="landscape"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|keyboard|navigation|uiMode"/>
+        <activity android:name="io.github.sami16kazah.openbf2.GameActivity"
+            android:exported="false" android:process=":prgame" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:resizeableActivity="false" android:preferMinimalPostProcessing="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|locale|layoutDirection"/>
         <activity android:name="com.mackillergr.bf2.ControllerBindingsActivity"
             android:exported="false" android:screenOrientation="landscape"/>
         <activity android:name="com.mackillergr.bf2.LanBrowserActivity"

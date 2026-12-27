@@ -1,0 +1,53 @@
+--- FpsPad.java
++++ FpsPad.java
+@@ -612,2 +612,3 @@
+         sit = s;
++        padStance = null;
+         pendingSit = 0;
+@@ -979,2 +980,3 @@
+         padHeld.clear();
++        padStance = null;
+         stickMask = 0;
+@@ -3090,4 +3092,18 @@
+     private static final int PAD_WHEEL = -1, PAD_SPRINT = -2;
++    // [CHOSEN, not recovered] Share the touch stance state. A second B tap
++    // stands, a 400 ms hold goes prone, and vehicle B remains a held key.
++    private Track padStance;
+
+     private void padButton(int code, boolean down) {
++        if (code == KeyEvent.KEYCODE_BUTTON_B && padStance != null) {
++            if (!down) padStance = null;
++            return;
++        }
++        if (down && code == KeyEvent.KEYCODE_BUTTON_B && settings.crouchToggle
++                && mode == MODE_PLAY && sit == FOOT) {
++            padStance = new Track();
++            padStance.owner = OWN_PAD;
++            crouchDown(padStance);
++            return;
++        }
+         if (!down) {
+@@ -3118,3 +3134,4 @@
+             case KeyEvent.KEYCODE_BUTTON_L1: return play ? KQ : 0;
+-            case KeyEvent.KEYCODE_BUTTON_R1: return play ? (sit == FOOT ? PAD_WHEEL : KF) : 0;
++            case KeyEvent.KEYCODE_BUTTON_R1: return play ? (sit == FOOT ? PAD_WHEEL : KF)
++                    : (mode == MODE_HUD && hudMode != 1 ? KN : 0);
+             case KeyEvent.KEYCODE_BUTTON_L2: return RMB;                // pads that report the triggers as buttons
+@@ -3125,5 +3142,5 @@
+             case KeyEvent.KEYCODE_BUTTON_SELECT: return TAB;
+-            case KeyEvent.KEYCODE_DPAD_UP: return play ? KZ : UP;
++            case KeyEvent.KEYCODE_DPAD_UP: return play ? ENTER : UP;
+             case KeyEvent.KEYCODE_DPAD_DOWN: return play ? KG : DOWN;
+-            case KeyEvent.KEYCODE_DPAD_LEFT: return play ? KT : KeyEvent.KEYCODE_DPAD_LEFT;
++            case KeyEvent.KEYCODE_DPAD_LEFT: return play ? CAPS : KeyEvent.KEYCODE_DPAD_LEFT;
+             case KeyEvent.KEYCODE_DPAD_RIGHT: return play ? KM : KeyEvent.KEYCODE_DPAD_RIGHT;
+@@ -3251,2 +3268,3 @@
+     private void service() {
++        if (padStance != null && !padStance.done && now >= padStance.holdUntil) prone(padStance);
+         holdTimers();
+@@ -3271,3 +3289,4 @@
+         pumpAll();
+-        boolean busy = tracks.size() > 0 || keysBusy() || hudBtn != 0 || roseWaitKey != 0 || keyboardAt != 0
++        boolean busy = (padStance != null && !padStance.done)
++                || tracks.size() > 0 || keysBusy() || hudBtn != 0 || roseWaitKey != 0 || keyboardAt != 0
+                 || secondTickAt != 0 || aimWish != zoomed

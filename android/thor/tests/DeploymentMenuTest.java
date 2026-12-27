@@ -60,6 +60,19 @@ public class DeploymentMenuTest {
         write(map, "AIPathFinding/Infantry.clb", new byte[]{5,0,0,0,1,0,0,0});
     }
 
+    @Test public void standaloneRealityAvailableBeforeBf2Import() throws Exception {
+        LauncherActivity act = Robolectric.buildActivity(LauncherActivity.class).setup().get();
+        waitForScan(act);
+        View root = act.getWindow().getDecorView();
+        View entry = find(root, "Project Reality  ·  Preview");
+        assertTrue(entry.isEnabled());
+        entry.performClick();
+        Intent launch = Shadows.shadowOf(act).getNextStartedActivity();
+        assertEquals("io.github.sami16kazah.openbf2.SetupActivity", launch.getComponent().getClassName());
+        find(root, "Setup").performClick();
+        assertTrue(find(root, "Project Reality  ·  Import and play").isEnabled());
+    }
+
     @Test public void botPackAndOriginalMapShareAChooser() throws Exception {
         Context app = RuntimeEnvironment.getApplication();
         File mod = new File(app.getExternalFilesDir(null), "Game Files/mods/bf2");

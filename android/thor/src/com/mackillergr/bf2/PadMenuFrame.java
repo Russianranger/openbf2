@@ -15,7 +15,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 /** A right-stick pointer for the app's own Android menus. Android owns the system file picker. */
-final class PadMenuFrame extends FrameLayout implements InputManager.InputDeviceListener, Choreographer.FrameCallback {
+public final class PadMenuFrame extends FrameLayout implements InputManager.InputDeviceListener, Choreographer.FrameCallback {
     private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
     private final InputManager devices;
@@ -37,13 +37,13 @@ final class PadMenuFrame extends FrameLayout implements InputManager.InputDevice
         arrow.setStrokeJoin(Paint.Join.ROUND);
     }
 
-    static PadMenuFrame wrap(View content) {
+    public static PadMenuFrame wrap(View content) {
         PadMenuFrame frame = new PadMenuFrame(content.getContext());
         frame.addView(content, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         return frame;
     }
 
-    static void show(AlertDialog dialog) {
+    public static void show(AlertDialog dialog) {
         dialog.show();
         FrameLayout content = dialog.findViewById(android.R.id.content);
         if (content == null || content.getChildCount() != 1) return;

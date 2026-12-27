@@ -32,6 +32,7 @@ parser.add_argument("--version-code", help="Expected version code (defaults to t
 parser.add_argument("--stock-objects", type=Path)
 parser.add_argument("--host-build", type=Path)
 parser.add_argument("--renderer-build", type=Path)
+parser.add_argument("--reality", type=Path, help="PR work directory's out/thor output")
 args = parser.parse_args()
 for key, value in vars(args).copy().items():
     if isinstance(value, Path):
@@ -117,6 +118,10 @@ with zipfile.ZipFile(args.bundle) as bundle:
     }
 for p in args.rebuilt.glob("*.so"):
     expected[p.name] = p.read_bytes()
+if args.reality:
+    for name in ("libbf2_client_pr.so", "libdice_py27.so", "libpr_ai.so"):
+        expected[name] = (args.reality / "lib" / name).read_bytes()
+    assert b"pr_ai.so\0" in expected["libbf2_client_pr.so"], "PR AI plugin selection"
 for required in ("libmain.so", "libRendDX9.so", "libSwiffPlayer.so", "libaidll.so"):
     assert (args.rebuilt / required).is_file(), "Missing rebuilt " + required
 with zipfile.ZipFile(args.apk) as apk:
@@ -285,6 +290,15 @@ run_check(
         [args.runner, out / "plugins"],
     ],
 )
+if args.reality:
+    run_check(
+        "packaged-reality",
+        [
+            [compiler.with_name("aarch64-linux-android29-clang"),
+             source / "android/reality/tests/load.c", "-ldl", "-o", out / "pr-load"],
+            [args.runner, out / "pr-load"],
+        ],
+    )
 if args.renderer_build:
     # Compile with the renderer's actual portable layouts and DXVK headers.
     commands = subprocess.check_output(
