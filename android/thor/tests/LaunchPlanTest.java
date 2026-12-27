@@ -6,6 +6,21 @@ import java.util.List;
 
 public final class LaunchPlanTest {
     public static void main(String[] roots) {
+        for (int cap : new int[]{0, 30, 45, 60, 90, 120}) {
+            String[] base = {"--coop"};
+            String[] local = GameLaunchPlan.withOptions(base, cap, 100, true);
+            if (!Arrays.equals(local, new String[]{"--coop","--fps-limit",String.valueOf(cap),"--bot-skill","100"}))
+                throw new AssertionError("local options");
+            String[] menu = GameLaunchPlan.withOptions(new String[]{"--menu"}, cap, 50, false);
+            if (Arrays.asList(menu).contains("--bot-skill")) throw new AssertionError("menu skill leak");
+        }
+        if (!(GameLaunchPlan.refreshScore(30,59.94f) < GameLaunchPlan.refreshScore(30,120))
+                || !Float.isInfinite(GameLaunchPlan.refreshScore(45,60))
+                || !Float.isInfinite(GameLaunchPlan.refreshScore(0,120))) throw new AssertionError("display cadence");
+        for (int skill : new int[]{-1, 0, 9, 101, Integer.MAX_VALUE}) {
+            try { GameLaunchPlan.withOptions(new String[0], 60, skill, true); throw new AssertionError("skill"); }
+            catch (IllegalArgumentException expected) { }
+        }
         List<String> coop = Arrays.asList(GameLaunchPlan.forCoop("/game/mods/bf2", "/native", 1920, 1080,
                 "Player", "turnip", "strike_at_karkand"));
         if (!coop.subList(coop.size()-12,coop.size()).equals(

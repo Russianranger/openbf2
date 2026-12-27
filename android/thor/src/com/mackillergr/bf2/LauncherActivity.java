@@ -27,12 +27,14 @@ public final class LauncherActivity extends Activity {
     private enum Mode { COOP, MENU, LAN, HOST }
     private GameDirectoryPicker picker;
     private TextView status, mapTitle, matchSize, career;
+    private TextView previousFailure;
     private final TextView[] side = new TextView[2], number = new TextView[2];
     private final Button[] nav = new Button[TABS.length];
     private final int[] bots = {8, 8};
     private EditText player, endpoint, gameKey;
     private CheckBox turnip, touch;
-    private Button deploy, mapPicker, sizePicker, finishMatch, ticketPicker;
+    private Button deploy, mapPicker, sizePicker, finishMatch, ticketPicker, skillPicker, capPicker;
+    private int botSkill, frameCap;
     private final Button[] rosterButtons = new Button[4];
     private GameContent.Layout layout;
     private List<GameContent.Layout> sizeChoices = Collections.emptyList();
@@ -55,6 +57,10 @@ public final class LauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("openbf2", MODE_PRIVATE);
+        botSkill = prefs.getInt("botSkill", 50);
+        if (botSkill < 10 || botSkill > 100 || botSkill % 10 != 0) botSkill = 50;
+        frameCap = prefs.getInt("frameCap", 60);
+        if (!GameLaunchPlan.validCap(frameCap)) frameCap = 60;
         File files = getExternalFilesDir(null);
         mod = new File(files == null ? getFilesDir() : files, "Game Files/mods/bf2");
         bots[0] = bounded(prefs.getInt("bots1", 8), GameLaunchPlan.MAX_COOP_BOTS);
@@ -239,6 +245,8 @@ public final class LauncherActivity extends Activity {
             plus.setContentDescription("Increase team " + (i+1) + " bots");
         }
         matchSize = text(roster, "", 13, MUTED, false);
+        skillPicker = button(roster, "Bot skill · " + botSkill + "%", this::chooseSkill, false);
+        skillPicker.setTextSize(13);
         updateRoster();
         space(roster, 8);
         ticketPicker = button(roster, "Starting tickets · Map default", this::chooseTickets, false);
@@ -257,6 +265,39 @@ public final class LauncherActivity extends Activity {
         int first = OfflineTickets.read(prefs, map, 1), second = OfflineTickets.read(prefs, map, 2);
         ticketPicker.setText(first == second ? "Starting tickets · " + OfflineTickets.label(first)
                 : "Tickets · T1 " + OfflineTickets.label(first) + " / T2 " + OfflineTickets.label(second));
+    }
+
+    private void chooseSkill() {
+        String[] labels = new String[10];
+        for (int i = 0; i < labels.length; i++) labels[i] = (i + 1) * 10 + "%";
+        new AlertDialog.Builder(this).setTitle("Bot skill · Both teams")
+            .setSingleChoiceItems(labels, botSkill / 10 - 1, (dialog, index) -> {
+                botSkill = (index + 1) * 10;
+                prefs.edit().putInt("botSkill", botSkill).apply();
+                skillPicker.setText("Bot skill · " + botSkill + "%");
+                dialog.dismiss();
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private String capLabel() {
+        return "Frame limit · " + (frameCap == 0 ? "Off" : frameCap + " FPS");
+    }
+
+    private void chooseCap() {
+        int[] rates = {30, 45, 60, 90, 120, 0};
+        String[] labels = new String[rates.length];
+        int selected = 0;
+        for (int i = 0; i < rates.length; i++) {
+            if (rates[i] == frameCap) selected = i;
+            labels[i] = rates[i] == 0 ? "Off" : rates[i] + " FPS";
+        }
+        new AlertDialog.Builder(this).setTitle("Frame limit · Next launch")
+            .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                frameCap = rates[index];
+                prefs.edit().putInt("frameCap", frameCap).apply();
+                capPicker.setText(capLabel());
+                dialog.dismiss();
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void chooseTickets() {
@@ -352,6 +393,7 @@ public final class LauncherActivity extends Activity {
     }
     private void updateRoster() {
         boolean allowBots = layout != null && layout.botsSupported;
+        skillPicker.setEnabled(allowBots);
         for (Button control : rosterButtons) control.setEnabled(allowBots);
         for (int i = 0; i < 2; i++) number[i].setText(String.valueOf(allowBots ? bots[i] : 0));
         matchSize.setText(allowBots ? (bots[0] + bots[1]) + " bots  ·  1 human"
@@ -362,6 +404,7 @@ public final class LauncherActivity extends Activity {
         button(box, "Controller bindings", () -> startActivity(new Intent(this, ControllerBindingsActivity.class)), true);
         touch = check(box, "Show touch controls", "touch");
         text(box, "The gear menu stays available during play. Hold Start to open it on a controller.", 15, MUTED, false);
+        text(box, "Tactical map · Right stick moves the cursor. RT selects, LT opens orders for leaders. RB cycles zoom on the squad or command map. Left stick pans while zoomed.", 15, MUTED, false);
     }
     private void makeLan(LinearLayout box) {
         endpoint = field(box, "Server address", prefs.getString("endpoint", ""));
@@ -377,8 +420,11 @@ public final class LauncherActivity extends Activity {
     private void makeSetup(LinearLayout box) {
         player = field(box, "Player name", prefs.getString("player", "Player"));
         turnip = check(box, "Use bundled Turnip driver", "turnip");
+        capPicker = button(box, capLabel(), this::chooseCap, false);
+        text(box, "30 FPS reduces power use. 60 FPS is the default. Resolution stays the same.", 13, MUTED, false);
         button(box, "Import Battlefield 2 installation", () -> picker.pick(), false);
         button(box, "Import bot map pack", () -> picker.pickMapPack(), false);
+        previousFailure = text(box, "", 14, GOLD, false);
         button(box, "Export game logs", () -> BF2LogExporter.request(this), false);
     }
     private EditText field(LinearLayout box, String label, String value) {
@@ -660,6 +706,8 @@ public final class LauncherActivity extends Activity {
             Intent i = new Intent(this, GameActivity.class);
             i.putExtra("offlineCareer", mode == Mode.MENU || (mode == Mode.COOP && layout.botsSupported));
             i.putExtra("careerName", name);
+            args = GameLaunchPlan.withOptions(args, frameCap, botSkill, mode == Mode.COOP && layout.botsSupported);
+            i.putExtra("frameCap", frameCap);
             i.putExtra("args", args); i.putExtra("gameWidth", width); i.putExtra("gameHeight", height);
             i.putExtra("touch", touch.isChecked()); openingGame = true; startActivity(i);
         } catch (IOException | IllegalArgumentException ex) { status.setText(ex.getMessage()); }
@@ -668,6 +716,9 @@ public final class LauncherActivity extends Activity {
         super.onResume();
         openingGame = false;
         updateSession();
+        String failure = BF2LogExporter.lastFailure(this);
+        previousFailure.setText("Last game exit · " + failure);
+        previousFailure.setVisibility(failure.isEmpty() ? View.GONE : View.VISIBLE);
     }
     @Override protected void onPause() {
         prefs.edit().putString("player", player.getText().toString().trim())

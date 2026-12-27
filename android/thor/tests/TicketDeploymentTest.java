@@ -173,6 +173,20 @@ public final class TicketDeploymentTest {
         return args.contains(name) ? args.get(args.indexOf(name) + 1) : null;
     }
 
+    @Test public void localSkillAndNativeResolutionFrameCap() {
+        click("Bot skill · 50%");
+        ShadowAlertDialog.getLatestAlertDialog().getListView().performItemClick(null, 7, 7);
+        click("Setup");
+        click("Frame limit · 60 FPS");
+        ShadowAlertDialog.getLatestAlertDialog().getListView().performItemClick(null, 0, 0);
+        click("Deployment");
+        List<String> args = deploy("Deploy");
+        assertEquals("80", flag(args, "--bot-skill"));
+        assertEquals("30", flag(args, "--fps-limit"));
+        assertEquals(80, prefs.getInt("botSkill", 0));
+        assertEquals(30, prefs.getInt("frameCap", 0));
+    }
+
     @Test public void mapDefaultsRemainAbsentFromOfflineArguments() {
         AlertDialog dialog = tickets();
         assertEquals("", team(dialog, 1).getText().toString());

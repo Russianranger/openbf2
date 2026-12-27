@@ -30,6 +30,8 @@ int main() {
         {Spawn,-1,GIEnter,false},{Squad,-1,GILeader,false},{CommRose,-1,GIRadioComm,true},{TacticalRose,-1,GITacticalComm,true},
         {DropKit,PIDrop,-1,false},{FireMode,PIToggleFireRate,-1,false},
         {MapZoom,-1,GIMapZoom,false},{Map3d,-1,GI3dMap,false},
+        {MapOrders,-1,GIAltOk,true},{PanLeft,-1,GILeft,true},{PanUp,-1,GIUp,true},
+        {PanRight,-1,GIRight,true},{PanDown,-1,GIDown,true},
         {ChatAll,-1,GISayAll,false},{ChatTeam,-1,GISayTeam,false},{ChatSquad,-1,GISaySquad,false}
     };
     for(const auto& item:map)for(int kind=0;kind<2;++kind) {

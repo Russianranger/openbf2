@@ -57,7 +57,13 @@ IDPStaticCreator::IDPStaticCreator()
 
 IDPStaticCreator::~IDPStaticCreator()
 {
+#if defined(__ANDROID__)
+    // [CHOSEN, not recovered] The dynamic creator is a different base.
+    // Release the registered static creator before this library unloads.
+    if (classManager->getSimpleSingleton("IDPStaticCreator") == static_cast<void*>(this))
+#else
     if (AISingletonServer::m_iDPDynamicCreator == this)
+#endif
         classManager->unregisterSimpleSingleton("IDPStaticCreator");
 }
 
@@ -85,7 +91,12 @@ IDPAIObjectCreator::IDPAIObjectCreator()
 
 IDPAIObjectCreator::~IDPAIObjectCreator()
 {
+#if defined(__ANDROID__)
+    // [CHOSEN, not recovered] Only remove our own registration on map teardown.
+    if (classManager->getSimpleSingleton("IDPAIObjectCreator") == static_cast<void*>(this))
+#else
     if (AISingletonServer::m_iDPDynamicCreator == this)
+#endif
         classManager->unregisterSimpleSingleton("IDPAIObjectCreator");
 }
 

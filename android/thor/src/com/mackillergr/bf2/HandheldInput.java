@@ -21,7 +21,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final TapHoldBindings gameplay;
     private ControllerBindings bindings;
-    private boolean inputActive = true, blockRt, blockLt, closed, textInput, matchMenus;
+    private boolean inputActive = true, blockRt, blockLt, closed, textInput, matchMenus, tactical;
     private int lifeEpoch = -1;
     private boolean forwardedLeftCtrl, forwardedRightCtrl;
     private int width, height;
@@ -113,6 +113,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         int nativeState=GameplayActions.state();
         textInput=(nativeState & 128)!=0;
         matchMenus=GameplayActions.matchMenus(nativeState);
+        tactical=GameplayActions.tactical(nativeState);
         int epoch = nativeState >>> 8;
         if (lifeEpoch != epoch) {
             releaseModifiers();
@@ -154,6 +155,10 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         return d != null && (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.supportsSource(InputDevice.SOURCE_JOYSTICK));
     }
     private void emit(int key, boolean down) {
+        if (key <= -3) {
+            GameplayActions.pointer(-key, down);
+            return;
+        }
         if (key == LEFT || key == RIGHT) {
             int bit = key == LEFT ? MotionEvent.BUTTON_PRIMARY : MotionEvent.BUTTON_SECONDARY;
             mouseButtons = down ? mouseButtons | bit : mouseButtons & ~bit;
@@ -224,7 +229,10 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         switch (code) {
             case KeyEvent.KEYCODE_BUTTON_A: value = LEFT; break;
             case KeyEvent.KEYCODE_BUTTON_B: value = KeyEvent.KEYCODE_ESCAPE; break;
-            case KeyEvent.KEYCODE_BUTTON_L2: value = RIGHT; break;
+            case KeyEvent.KEYCODE_BUTTON_L2: value = tactical ? -GameplayActions.ORDERS : RIGHT; break;
+            case KeyEvent.KEYCODE_BUTTON_R1:
+                if (!tactical) return false;
+                value = -ControllerBindings.Action.MAP_ZOOM.ordinal(); break;
             case KeyEvent.KEYCODE_BUTTON_R2: value = LEFT; break;
             case KeyEvent.KEYCODE_BACK:
                 if(!pad)return false;
@@ -304,7 +312,12 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
             if(roseLt)gameplay.trigger(KeyEvent.KEYCODE_BUTTON_L2,lt);else gameplay.observeTrigger(KeyEvent.KEYCODE_BUTTON_L2,lt);
             boolean roseLeft=menuHat(KeyEvent.KEYCODE_DPAD_LEFT,hatX<-.5f),roseRight=menuHat(KeyEvent.KEYCODE_DPAD_RIGHT,hatX>.5f);
             boolean roseUp=menuHat(KeyEvent.KEYCODE_DPAD_UP,hatY<-.5f),roseDown=menuHat(KeyEvent.KEYCODE_DPAD_DOWN,hatY>.5f);
-            held.bindTrigger(-14, LEFT, roseRt?0:rt);held.bindTrigger(-15, RIGHT, roseLt?0:lt);
+            held.bindTrigger(-14, LEFT, roseRt?0:rt);
+            held.bindTrigger(-15, tactical ? -GameplayActions.ORDERS : RIGHT, roseLt?0:lt);
+            held.bind(-30, -GameplayActions.PAN_LEFT, tactical && leftX < -.55f);
+            held.bind(-31, -GameplayActions.PAN_RIGHT, tactical && leftX > .55f);
+            held.bind(-32, -GameplayActions.PAN_UP, tactical && leftY < -.55f);
+            held.bind(-33, -GameplayActions.PAN_DOWN, tactical && leftY > .55f);
             held.bind(-20,KeyEvent.KEYCODE_DPAD_LEFT,hatX<-.5f&&!roseLeft);held.bind(-21,KeyEvent.KEYCODE_DPAD_RIGHT,hatX>.5f&&!roseRight);
             held.bind(-22,KeyEvent.KEYCODE_DPAD_UP,hatY<-.5f&&!roseUp);held.bind(-23,KeyEvent.KEYCODE_DPAD_DOWN,hatY>.5f&&!roseDown);
         } else {
@@ -312,7 +325,7 @@ final class HandheldInput implements Choreographer.FrameCallback, InputManager.I
         }
         lookX = mx;
         lookY = my;
-        if (menu && lookX == 0 && lookY == 0) {
+        if (menu && !tactical && lookX == 0 && lookY == 0) {
             lookX = stick(e, MotionEvent.AXIS_X);
             lookY = stick(e, MotionEvent.AXIS_Y);
         }

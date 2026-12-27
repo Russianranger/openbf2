@@ -3,6 +3,7 @@
 #include "BF2.h"
 #if defined(__ANDROID__) && !DEDICATED
 #include "AndroidUiState.h"
+#include "AndroidLaunchOptions.h"
 #include "../GameServer/OfflineCoopBots.h"
 #include "../GameServer/OfflineTickets.h"
 #include "../GameServer/HostMapLayout.h"
@@ -823,6 +824,8 @@ static std::string androidCommandLine(int argc, char** argv)
     int ticketArguments[2] = {0, 0};
     bool incompleteTicketArgument = false;
     std::string team1Bots = "8", team2Bots = "8";
+    int botSkill = 50, cap = 60;
+    bool haveSkill = false, haveCap = false;
     std::string selectedMode, layoutSize = "16";
     bool hosted = false, menu = false, coop = false;
     for (int i = 1; i < argc; ++i)
@@ -831,6 +834,19 @@ static std::string androidCommandLine(int argc, char** argv)
         if (option == "--hosted") { hosted = true; continue; }
         if (option == "--coop") { coop = true; continue; }
         if (option == "--menu") { menu = true; continue; }
+        if (option == "--fps-limit" || option == "--bot-skill")
+        {
+            bool isCap = option == "--fps-limit";
+            bool& seen = isCap ? haveCap : haveSkill;
+            if (seen || ++i >= argc || !(isCap ? androidlaunch::frameLimit(argv[i], cap)
+                                               : androidlaunch::botSkill(argv[i], botSkill)))
+            {
+                std::fprintf(stderr, "OpenBF2: invalid or repeated %s\n", option.c_str());
+                return std::string();
+            }
+            seen = true;
+            continue;
+        }
         if (option == "--tickets-team1" || option == "--tickets-team2")
         {
             const int team = option == "--tickets-team1" ? 0 : 1;
@@ -862,6 +878,13 @@ static std::string androidCommandLine(int argc, char** argv)
         else if (option == "--team2-bots") team2Bots = value;
         else if (option == "--cdkey") setenv("BF2_PORT_CDKEY", value, 1);
     }
+    if (haveSkill && (!hosted || !coop || menu || !server.empty() ||
+                      !dice::hfe::offline_coop::isBotMode(selectedMode.c_str())))
+    {
+        std::fprintf(stderr, "OpenBF2: bot skill requires an offline bot layout\n");
+        return std::string();
+    }
+    setenv("BF2_PORT_FPS_LIMIT", std::to_string(cap).c_str(), 1);
     const bool customTickets = ticketArguments[0] || ticketArguments[1];
     if (customTickets)
     {
@@ -888,6 +911,8 @@ static std::string androidCommandLine(int argc, char** argv)
     if (files)
     {
         const std::string log = std::string(files) + "/openbf2.log";
+        // [CHOSEN, not recovered] Retain the last session for post-crash export.
+        std::rename(log.c_str(), (std::string(files) + "/openbf2-previous.log").c_str());
         std::freopen(log.c_str(), "w", stderr);
         std::freopen(log.c_str(), "a", stdout);
         std::setvbuf(stderr, 0, _IOLBF, 0);
@@ -1031,9 +1056,12 @@ static std::string androidCommandLine(int argc, char** argv)
             dice::hfe::offline_coop::BotCounts counts;
             dice::hfe::offline_coop::readBotCounts(counts); // Validated above.
             std::fputs("sv.serverIP \"127.0.0.1\"\nsv.interfaceIP \"127.0.0.1\"\n"
-                       "sv.autoBalanceTeam 0\nsv.coopBotDifficulty 50\n"
+                       "sv.autoBalanceTeam 0\n"
                        "sv.useGlobalRank 0\nsv.useGlobalUnlocks 0\n"
                        "sv.adminScript \"bf2_offline_career\"\n", out);
+            std::fprintf(out, "sv.coopBotDifficulty %d\n", botSkill);
+            std::fprintf(stderr, "[offline] bots=%d/%d skill=%d%% layout=%s/%s\n",
+                         counts.team1, counts.team2, botSkill, selectedMode.c_str(), layoutSize.c_str());
             std::fprintf(out, "sv.coopBotCount %d\nsv.coopBotRatio %.9g\n",
                          counts.total(), counts.total() ? 100.0 * counts.team1 / counts.total() : 0.0);
             line += selectedMode == "gpm_cq" ? " +ai 0" : " +ai 1";

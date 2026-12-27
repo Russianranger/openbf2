@@ -51,7 +51,10 @@ public class HandheldInputRuntimeTest {
     @Implements(value=GameplayActions.class,isInAndroidSdk=false)
     public static class Actions {
         @Implementation protected static void nativeAction(int id,boolean down) {
-            actions.add(ControllerBindings.Action.values()[id].name()+(down?"+":"-"));
+            String name = id >= GameplayActions.ORDERS
+                    ? new String[]{"ORDER","LEFT","UP","RIGHT","DOWN"}[id - GameplayActions.ORDERS]
+                    : ControllerBindings.Action.values()[id].name();
+            actions.add(name+(down?"+":"-"));
         }
         @Implementation protected static void nativeReset() { }
         @Implementation protected static int nativeState() { return nativeState; }
@@ -231,6 +234,20 @@ public class HandheldInputRuntimeTest {
         move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_HAT_X,0);
         pad.toggleMatchMenu(ControllerBindings.Action.SPAWN);
         assertTrue(actions.isEmpty());
+    }
+    @Test public void tacticalPointerReservesOrdersAndPanWithoutShooting() throws Exception {
+        nativeState=0x148;menu=true;pad.cursorVisible();
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_LTRIGGER,1);
+        button(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_L2,InputDevice.SOURCE_GAMEPAD);
+        button(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_L2,InputDevice.SOURCE_GAMEPAD);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_LTRIGGER,0);
+        button(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_R1,InputDevice.SOURCE_GAMEPAD);
+        button(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_R1,InputDevice.SOURCE_GAMEPAD);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_X,.95f);
+        move(7,InputDevice.SOURCE_JOYSTICK,MotionEvent.AXIS_X,0);
+        assertEquals(java.util.Arrays.asList("ORDER+","ORDER-","MAP_ZOOM+","MAP_ZOOM-","RIGHT+","RIGHT-"),actions);
+        assertFalse(GameplayActions.tactical(0x1c8));
+        assertFalse(GameplayActions.tactical(0x140));
     }
     @Test public void savedKeyboardHatTriggerActionsAndDuplicateReports() throws Exception {
         ControllerBindings config=ControllerBindings.defaults();

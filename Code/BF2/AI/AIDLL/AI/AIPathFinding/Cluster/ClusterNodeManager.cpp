@@ -443,6 +443,15 @@ float ClusterNodeManager::findBestPortalAndCost(unsigned short& bestPortal,
 {
     const Cluster& record = m_clusterGraph->m_clusters[cluster];
     const unsigned short costType = static_cast<unsigned short>(m_costType);
+#if defined(__ANDROID__)
+    // [CHOSEN, not recovered] The iterator also probes the end of the list
+    // and updateNode can pass the no-portal sentinel. Neither has a record.
+    if (portal >= record.m_numberOfPortals)
+    {
+        neighbourPortal = 0xFFFF;
+        return -1.0f;
+    }
+#endif
     const unsigned int neighbour =
         m_clusterGraph->getClusterPortal(cluster, costType, portal)->m_neighbourCluster;
     if (neighbour >= m_clusterGraph->m_numberOfClusters ||

@@ -3,6 +3,9 @@
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
 #include "BF2Engine.h"
+#if defined(__ANDROID__) && !DEDICATED
+#include "AndroidLaunchOptions.h"
+#endif
 #include "../OfflineCareer.h"
 #include "../OfflineCareerMatch.h"
 #include "../../PortShim/AndroidGameplayInput.h"
@@ -487,6 +490,16 @@ bool BF2Engine::init(const std::string& commandLine)
     bf2Console     = new BF2Console();                  // operator new(8)    ==  8 bytes
     if (isDedicated())                                  // BF2.exe 0x40C190: `if (sub_440510()) lockFPS = 60` - the
         lockFPS = 60;                                   //   dedicated images keep the unconditional store
+#if defined(__ANDROID__) && !DEDICATED
+    else
+    {
+        // [CHOSEN, not recovered] A zero launcher limit explicitly disables pacing.
+        int rate = 60;
+        androidlaunch::frameLimit(std::getenv("BF2_PORT_FPS_LIMIT"), rate);
+        lockFPS = rate;
+        std::fprintf(stderr, "[frame] Android cap=%d fps (0=off)\n", rate);
+    }
+#endif
 
     // Clients without a debugger clear the ignore-asserts flag. Dedicated images
     // still query debugger presence even though they do not perform that store.
@@ -1729,6 +1742,16 @@ bool BF2Engine::mainLoop()
                                                                     //   BF2.exe 0x40CA80 adds the client short-circuit
     {
         double target = frameStartWallClock + preferredFrameTime - lastWallDelta;
+#if defined(__ANDROID__) && !DEDICATED
+        // [CHOSEN, not recovered] Yield the idle portion, retaining the original
+        // deadline for short waits. A clock discontinuity must never stall input.
+        if (!isDedicated() && target - wallNow > 0.001 && target - wallNow <= 1.0)
+        {
+            std::this_thread::sleep_for(std::chrono::duration<double>(target - wallNow - 0.001));
+            wallNow = g_system->getWallClockTime();
+        }
+        if (!isDedicated() && target - wallNow > 1.0) target = wallNow;
+#endif
         while (target > wallNow)                                    //  (jbe exits)
             wallNow = g_system->getWallClockTime();                 //  vcall +0x1C
     }
@@ -1737,6 +1760,28 @@ bool BF2Engine::mainLoop()
     // the wall clock rather than the exact/simulation clock.
     {
         wallDelta = wallNow - s_prevWallClockTime;
+#if defined(__ANDROID__) && !DEDICATED
+        // [CHOSEN, not recovered] Count active frames only. Do not report a
+        // paused Android activity as a long frame or a low frame rate.
+        if (!isDedicated())
+        {
+            static unsigned samples = 0;
+            static double elapsed = 0.0, worst = 0.0;
+            if (wallDelta > 0 && wallDelta < 1.0)
+            {
+                ++samples;
+                elapsed += wallDelta;
+                if (wallDelta > worst) worst = wallDelta;
+            }
+            if (elapsed >= 10.0)
+            {
+                std::fprintf(stderr, "[frame] cap=%d fps=%.1f worst=%.1fms samples=%u\n",
+                             lockFPS, samples / elapsed, worst * 1000.0, samples);
+                samples = 0;
+                elapsed = worst = 0.0;
+            }
+        }
+#endif
 
         float d = (float)(wallNow - s_prevWallClockTime);           //  fsub qword [0x8AACBF0]
         if (d < 0.0000099999997f)                                   // flt_8892F08; min path 0x8137A00

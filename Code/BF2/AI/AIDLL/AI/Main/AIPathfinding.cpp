@@ -783,8 +783,20 @@ void AIPathfinding::MapContainer::init()
     m_clusterCostTypes.resize(settingsClusterCostTypes.size());
     for (unsigned int i = 0; i < m_clusterCostTypes.size(); ++i)
     {
-        // Retail dereferences find without comparing it to end. Preserve that missing guard.
-        m_clusterCostTypes[i] = vehicleIndices.find(settingsClusterCostTypes[i])->second;
+        const auto cost = vehicleIndices.find(settingsClusterCostTypes[i]);
+#if defined(__ANDROID__)
+        // [CHOSEN, not recovered] Some boat spawns have no LandingCraft entry
+        // in Vehicle.clb. Reuse the first authored cost table on that graph.
+        if (cost == vehicleIndices.end())
+        {
+            m_clusterCostTypes[i] = 0;
+            std::fprintf(stderr, "[AI-NAV] %s vehicle %u missing route type %d, fallback %s\n",
+                m_name.c_str(), i, settingsClusterCostTypes[i],
+                m_clusterCostVehicles.empty() ? "no cost table" : m_clusterCostVehicles.front().c_str());
+            continue;
+        }
+#endif
+        m_clusterCostTypes[i] = cost->second;
     }
 }
 

@@ -197,6 +197,27 @@ public final class GameActivity extends SDLActivity {
         BF2LogExporter.handleResult(this, request, result, data);
     }
 
+    private void requestFrameRate(int cap) {
+        if (!GameLaunchPlan.validCap(cap) || cap == 0) return;
+        android.view.Display display = getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode current = display.getMode();
+        android.view.Display.Mode best = null;
+        float score = Float.POSITIVE_INFINITY;
+        for (android.view.Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                    || mode.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+            float next = GameLaunchPlan.refreshScore(cap, mode.getRefreshRate());
+            if (next < score) { score = next; best = mode; }
+        }
+        if (best != null) {
+            android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.preferredDisplayModeId = best.getModeId();
+            getWindow().setAttributes(params);
+        }
+        Log.i(TAG, "Frame limit " + cap + " FPS, display request "
+                + (best == null ? "automatic" : best.getRefreshRate() + " Hz"));
+    }
+
     @Override public void onCreate(Bundle state) {
         String[] args = getIntent().getStringArrayExtra("args");
         // Always call Activity.onCreate before finish() to avoid SuperNotCalledException.
@@ -220,6 +241,7 @@ public final class GameActivity extends SDLActivity {
         }
         Log.i(TAG, "Launching native BF2: " + mode + " with " + args.length + " arguments");
         super.onCreate(state);
+        requestFrameRate(getIntent().getIntExtra("frameCap", 60));
         showTouchControls = state != null && state.containsKey("touch")
                 ? state.getBoolean("touch") : getIntent().getBooleanExtra("touch", true);
         // Feed touchscreen taps to SDL3 as PC mouse moves/clicks.

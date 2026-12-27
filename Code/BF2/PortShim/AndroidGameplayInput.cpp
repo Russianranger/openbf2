@@ -37,8 +37,10 @@ static void refreshContext(bool frame) {
     const bool pointer = portablePointerMode();
     const bool match = !menuLogic && player && hudManager && gameLogic
         && gameLogic->isLevelLoaded() && !game->isPlayingDemo();
+    const int mode = match && pointer && !text ? hudManager->getMode() : -1;
+    const bool tactical = mode == 1 || mode == 2 || mode == 15 || (mode >= 17 && mode <= 25) || mode == 27;
     state.context(reinterpret_cast<std::uintptr_t>(object), alive ? (infantry ? 1 : 2) : 0,
-                  pose, pointer, text, !menuLogic && pointer, match);
+                  pose, pointer, text, !menuLogic && pointer, match, tactical);
     if (frame) {
         const bool show = match && alive && !pointer && !text && !hudManager->isCommanderShown();
         ammo.store(show ? hud::HudAmmo::androidAmmo(player->getVehicle(), object) : 0);
@@ -67,6 +69,9 @@ void applySample(const Sample& s, dice::hfe::io::PlayerInput& player, dice::hfe:
     for (int n = 0; n != 8; ++n) p(static_cast<PlayerInputMap>(PIPositionSelect1 + n), edge(Seat1 + n));
     p(PIDrop, edge(DropKit)); p(PIToggleFireRate, edge(FireMode));
     g(GIMapZoom, edge(MapZoom)); g(GI3dMap, edge(Map3d));
+    g(GIAltOk, down(MapOrders));
+    g(GILeft, down(PanLeft)); g(GIUp, down(PanUp));
+    g(GIRight, down(PanRight)); g(GIDown, down(PanDown));
     g(GISayAll, edge(ChatAll)); g(GISayTeam, edge(ChatTeam)); g(GISaySquad, edge(ChatSquad));
     if (s.stand) { player.setInputIsMapped(PICrouch, true); player.setInput(PICrouch, 0.0f); }
     p(PICrouch, s.crouch); p(PILie, s.prone);

@@ -1,5 +1,12 @@
 # Playing with a controller
 
+On the tactical map, move the pointer with the right stick and select with RT.
+As squad leader or commander, use LT on the map to issue an order. A squad
+leader can do this directly on the kit map. On the squad or commander map,
+RB cycles zoom and the left stick pans a zoomed view. Open the squad tab
+before zooming. Text entry takes priority and gameplay bindings resume
+when the map closes.
+
 These defaults use the logical buttons Android reports. In the Thor's Xbox controller mode, they correspond to the Xbox names below. Gameplay button assignments send named BF2 actions through the normal game input processing. The sticks retain keyboard movement and relative mouse aiming.
 
 | Control | Default gameplay action |

@@ -10,6 +10,30 @@ public final class GameLaunchPlan {
     public static final int MAX_STARTING_TICKETS = 9999;
     private GameLaunchPlan() {}
 
+    static boolean validCap(int rate) {
+        return rate == 0 || rate == 30 || rate == 45 || rate == 60 || rate == 90 || rate == 120;
+    }
+
+    /** Local bot settings never travel with a connection to somebody else's server. */
+    static String[] withOptions(String[] base, int cap, int difficulty, boolean localBots) {
+        if (!validCap(cap)) throw new IllegalArgumentException("Invalid frame limit");
+        List<String> options = new ArrayList<>(java.util.Arrays.asList(base));
+        add(options, "--fps-limit", Integer.toString(cap));
+        if (localBots) {
+            if (difficulty < 10 || difficulty > 100)
+                throw new IllegalArgumentException("Bot skill must be 10–100%");
+            add(options, "--bot-skill", Integer.toString(difficulty));
+        }
+        return options.toArray(new String[0]);
+    }
+
+    /** Pick the lowest exact cadence at the current resolution. Zero leaves Android in control. */
+    static float refreshScore(int cap, float hz) {
+        if (!validCap(cap) || cap == 0 || !(hz > 0)) return Float.POSITIVE_INFINITY;
+        int multiple = Math.round(hz / cap);
+        return multiple >= 1 && Math.abs(hz - multiple * cap) < 0.6f ? hz : Float.POSITIVE_INFINITY;
+    }
+
     public static String[] forMenu(String modDir, String libDir, int width,
                                    int height, String player, String driver) {
         List<String> args = common(modDir, libDir, width, height, player, driver);

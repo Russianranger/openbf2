@@ -5090,6 +5090,28 @@ bool Bf2MenuMapNode::pickSpawnGroup(float scale, hfe::Vec2 position, float maxDi
 bool Bf2MenuMapNode::onEvent1(System* system, const Rect*, const NodeState*,
                               int first, int, int)
 {
+#if defined(__ANDROID__)
+    // [CHOSEN, not recovered] Pan one quarter of the visible map per
+    // directional event. setViewCenter bounds the biased world coordinates.
+    if (m_field06c && m_zoomLevel > 0 && first >= 5 && first <= 8) {
+        const hfe::Vec2 zoom = getZoomScale(true);
+        const float step = m_overheadZoomActive ? 0.75f : 0.25f;
+        const float dx = step / (zoom.x > 0 ? zoom.x : 1.0f);
+        const float dy = step / (zoom.y > 0 ? zoom.y : 1.0f);
+        hfe::Vec2 centre = {m_viewCenter.x - 0.5f, m_viewCenter.y + 0.5f};
+        if (first == 5) centre.x -= dx;
+        if (first == 7) centre.x += dx;
+        if (first == 6) centre.y -= dy;
+        if (first == 8) centre.y += dy;
+        setViewCenter(centre);
+        if (m_commanderMode && hfe::hudManager->isCommanderShown()) {
+            m_commanderPosition.x = m_viewCenter.x - 0.5f;
+            m_commanderPosition.y = m_viewCenter.y + 0.5f;
+            hfe::hudManager->setCommanderCameraPosition(hfe::hudManager->getCommanderPosition(true));
+        }
+        return true;
+    }
+#endif
     // 3.1 the not-expanded early block, 77B56D ----------------------------------------------
     // getMode() is asked five separate times here. Every one is a shipped virtual call.
     if (!m_field06c && first != 21) {
@@ -5187,6 +5209,22 @@ bool Bf2MenuMapNode::onEvent1(System* system, const Rect*, const NodeState*,
                 return false;
             }
             // 3.7 the release with no commander view, 77BA18 --------------------------------
+#if defined(__ANDROID__)
+            // [CHOSEN, not recovered] A squad leader can issue an order
+            // directly from the kit tab. Preserve the clicked world position.
+            if (mode == 1 && hfe::world::playerManager) {
+                auto* leader = hfe::world::playerManager->getLocalHumanPlayer();
+                if (leader && leader->getIsSquadLeader()) {
+                    hfe::Vec3 target = {0, 0, 0};
+                    mapCoordinatesToWorld(target, m_commanderPosition);
+                    hfe::hudManager->setMode(17, true);
+                    hfe::hudManager->setSpottedPosition(target);
+                    hfe::hudManager->updateOrderPositionColor(target);
+                    hfe::hudManager->setMode(20, true);
+                    return false;
+                }
+            }
+#endif
             if (mode == 17 || mode == 20) {
                 hfe::Vec3 world = {0.0f, 0.0f, 0.0f};
                 mapCoordinatesToWorld(world, m_commanderPosition);

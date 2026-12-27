@@ -37,6 +37,9 @@
 #include "../RendMisc/IRenderView.h"
 
 #include <algorithm>
+#if defined(__ANDROID__)
+#include <chrono>
+#endif
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -121,6 +124,11 @@ struct RenderStatics
     unsigned int onceFlags;        // dword_1025E6D0
 };
 RenderStatics g_renderStatics = { { 0.0f, 0.0f, 0.0f }, 0u };
+#if defined(__ANDROID__)
+// [CHOSEN, not recovered] Only scheduling state survives between frames,
+// never a cell or a pointer into a map that may have been unloaded.
+static bool streamAfterJump = false;
+#endif
 
 // dword_1025E4D8 - the 0x1E8-byte culling frustum, constructed on first use under guard bit 2 with
 // sub_10030F30 (Frustum::Frustum) and NO atexit (Frustum has no destructor). Placement storage so the
@@ -798,6 +806,23 @@ void UndergrowthSystem::rebuildPatches(bool force, float viewDistance)
               UndergrowthCellDistanceLess());
 
     // stream in the nearest one.
+#if defined(__ANDROID__)
+    if (streamAfterJump)
+    {
+        // Camera jumps (including respawns) can invalidate every cached patch.
+        // Start at least one, then check the time before starting each extra
+        // patch. Rebuild and sort the visible set again on the next frame.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);
+        const unsigned int count = vcCount<UndergrowthCellDistance>(m_drawOrder);
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            if (i && std::chrono::steady_clock::now() >= deadline) return;
+            buildPatch(vcAt<UndergrowthCellDistance>(m_drawOrder, i)->cell, false);
+        }
+        streamAfterJump = false;
+        return;
+    }
+#endif
     if (vcCount<UndergrowthCellDistance>(m_drawOrder) != 0)
         buildPatch(vcAt<UndergrowthCellDistance>(m_drawOrder, 0)->cell, false);
 }
@@ -1176,7 +1201,11 @@ void UndergrowthSystem::render(float time)
     }
 
     if (distanceBetween(statics.cameraPosition, m_lastRebuildPosition) > halfViewDistance)
+#if defined(__ANDROID__)
+        streamAfterJump = true;
+#else
         rebuildPatches(true, viewDistance);
+#endif
     m_lastRebuildPosition = statics.cameraPosition;
     rebuildPatches(false, viewDistance);
 

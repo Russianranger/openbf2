@@ -37,6 +37,33 @@ public final class BF2LogExporter {
     private static final int MAX_FILES = 18;
     private BF2LogExporter() {}
 
+    /** Only report the last SDL process. A confirmed End match also kills
+     * that process, so a generic signal or normal exit is not a crash. */
+    static String lastFailure(Activity activity) {
+        if (Build.VERSION.SDK_INT < 30) return "";
+        try {
+            android.app.ActivityManager manager = activity.getSystemService(android.app.ActivityManager.class);
+            String process = activity.getPackageName() + ":game";
+            for (android.app.ApplicationExitInfo exit :
+                    manager.getHistoricalProcessExitReasons(activity.getPackageName(), 0, 12)) {
+                if (!process.equals(exit.getProcessName())) continue;
+                String reason;
+                switch (exit.getReason()) {
+                    case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: reason = "Native crash"; break;
+                    case android.app.ApplicationExitInfo.REASON_CRASH: reason = "Android app crash"; break;
+                    case android.app.ApplicationExitInfo.REASON_ANR: reason = "Game stopped responding"; break;
+                    case android.app.ApplicationExitInfo.REASON_LOW_MEMORY: reason = "Android ran low on memory"; break;
+                    default: return "";
+                }
+                return reason + " · " + new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+                        .format(new Date(exit.getTimestamp()));
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("OpenBF2", "Game exit history unavailable");
+        }
+        return "";
+    }
+
     public static void request(Activity activity) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -136,6 +163,11 @@ public final class BF2LogExporter {
                 writer.write("App: " + app.packageName + " " + app.versionName
                         + " (version code " + app.getLongVersionCode() + ")\n");
                 writer.write("ABI: " + Arrays.toString(Build.SUPPORTED_ABIS) + "\n");
+                if (Build.VERSION.SDK_INT >= 31) writer.write("SoC: " + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL + "\n");
+                android.view.Display screen = activity.getWindowManager().getDefaultDisplay();
+                writer.write("Display: " + screen.getMode() + "\nAvailable: " + Arrays.toString(screen.getSupportedModes()) + "\n");
+                String failure = lastFailure(activity);
+                if (!failure.isEmpty()) writer.write("Previous game exit: " + failure + "\n");
                 File lib = new File(activity.getApplicationInfo().nativeLibraryDir);
                 writer.write("\n===== Native libraries present =====\n");
                 String[] names = lib.list();
