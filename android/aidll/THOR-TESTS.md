@@ -15,6 +15,12 @@ cover invalid and empty islands, polygon fallback, material rejection, a
 version 5 cluster graph, truncated records, corrupt counts, out-of-range
 polygon references, replacement and repeated cleanup.
 
+## Deployment checks for 0.4.1
+
+Use the engine's `Code/Tests/android_apk_runtime/verify.py` with both `--reality` and `--renderer-build` to include both clients and the terrain regression. The offline deployment fixture covers a 63-bot roster, objective distribution, an unavailable point, a vehicle pad, squad priority, movement and round reset. The registry tests use each packaged client on a 256 KiB stack.
+
+On the handheld, compare **Wait for me** and **Immediate** on the same PR layer with **Bot activity** on. Leave the kit screen open long enough to see the first count. Check that waiting ends after a valid spawn, that movement counts appear after a second sample and that the strip clears on a map change. Exit to the launcher after switching between a vehicle and infantry. Repeat in BF2 and export the log if either client exits unexpectedly.
+
 ## Routing checks for 0.4.0
 
 After running the pinned PR build, use its work directory to link the

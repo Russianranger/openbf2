@@ -4,7 +4,29 @@ The ARM64 preview combines the Android SDL/Vulkan client from mackillerGR with k
 
 ## Update an existing installation
 
-Install the 0.4.0 preview (version code 13) over the existing Thor build signed with the same key, including the 0.3.0 preview. Keep the app installed to preserve imported files and the private offline career database. Android normally blocks downgrades.
+Install 0.4.1 (version code 14) over the existing Thor build signed with the same key, including the 0.4.0 preview. Keep the app installed to preserve imported files and the private offline career database. Android normally blocks downgrades.
+
+## Offline deployment in 0.4.1
+
+Open **Deployment** in BF2 or Project Reality. Each launcher remembers its own settings.
+
+| Setting | In the match |
+| --- | --- |
+| **Bot start · Wait for me** (default) | Bots wait for your first successful spawn. A rejected kit keeps the round on hold. |
+| **Bot start · Immediate** | Bots can deploy while you choose a kit. Tickets can start changing before you spawn. |
+| **Bot routing · Assisted** | Squadmates get priority near your deployment. Other bots spread across available friendly objectives. Human-only points and vehicle assignments stay protected. |
+| **Bot routing · Original** | Keep the original bot spawn selection and routing. |
+| **Bot activity · On** (default) | A strip at the top shows how many bots are deployed, moving or stationary. It also tells you when bots are waiting for you. Switch it off here to hide it. |
+
+The movement counters need two position samples, about two seconds apart. A stationary bot may be defending or aiming. A side with only one active bot spawn still uses that one point.
+
+Both clients also handle long lists of menu objects during shutdown without adding a stack frame for every entry.
+
+### 0.4.1 verification
+
+The signed ARM64 APK is 92,989,555 bytes with SHA-256 `f2ace52ec219dd4ee27b70f9d86174392a66788b8878920f465a1bb2298c6df9`. The package and signing certificate match 0.4.0. [Engine source](https://github.com/Russianranger/openbf2/commit/98fabf616afe8f1e808fe8a5f44f1906eb017327)
+
+All 71 distinct Android tests and 14 ARM64 checks passed. The 0.4.0 clients failed the long registry test on a 256 KiB stack. Each updated client completed three runs of 65,536 entries. The renderer passed 100 terrain cleanup cycles. The controlled 63-bot test exercised the selection policy with two friendly objectives and one opposing flag. The [device checklist](../../android/aidll/THOR-TESTS.md) covers the remaining live match, vehicle and map rotation checks.
 
 ## Bot routing in 0.4.0
 
