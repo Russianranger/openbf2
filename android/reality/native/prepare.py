@@ -1,9 +1,31 @@
 """Stage Android-only PR additions in the pinned external build directory."""
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 game = Path(sys.argv[1]) / "Code/BF2/Game"
+blocks = re.compile(r"^#if defined\(__ANDROID__\) // Thor co-op\n.*?^#endif\n", re.M | re.S)
+
+
+def original_block(match):
+    return match.group().partition("\n#else\n")[2].removesuffix("#endif\n")
+
+
+if len(sys.argv) == 3 and sys.argv[2] == "--check-spawn-patch":
+    # The bot hooks intersect the donor's diagnostic hunks. Reverse-check that
+    # file in isolation with just our marked blocks removed, without dirtying
+    # the build tree or forcing a recompile on every incremental build.
+    path = Path("Code/BF2/Game/GameLogic/ServerGameLogic.cpp")
+    engine = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / path
+        copy.parent.mkdir(parents=True)
+        copy.write_text(blocks.sub(original_block, (engine / path).read_text()))
+        subprocess.run(["git", "apply", "--check", "--reverse", "--include=" + str(path),
+                        engine.parent / "patches/0001-gles-native-device.patch"], cwd=tmp, check=True)
+    sys.exit(0)
 
 
 def replace(path, before, after):
@@ -20,7 +42,7 @@ def stage_coop():
     base = Path(__file__).resolve().parents[3] / "Code/BF2"
     target = game.parent
     ai = Path("AI/AIDLL/AI")
-    for relative in (Path("Game/ThorCoop.h"), ai / "AIUtils/ThorGroundOrders.h"):
+    for relative in (Path("Game/ThorCoop.h"), Path("Game/ThorDeployment.h"), ai / "AIUtils/ThorGroundOrders.h"):
         content = (base / relative).read_bytes()
         output = target / relative
         if not output.exists() or output.read_bytes() != content:
@@ -28,8 +50,10 @@ def stage_coop():
 
     # A block with an #else replaces that exact stock text. Insert-only blocks
     # are anchored by the following line(s). Fail on missing or ambiguous text.
-    blocks = re.compile(r"^#if defined\(__ANDROID__\) // Thor co-op\n.*?^#endif\n", re.M | re.S)
     for relative, count in (
+        (Path("External/BFMeme/NamedObjectRegistry.cpp"), 5),
+        (Path("External/BFMeme/NamedObjectRegistry.h"), 1),
+        (Path("Game/GameLogic/ServerGameLogic.cpp"), 6),
         (Path("Game/Objects/Game/PlayerControlObject.cpp"), 2),
         (ai / "AIStrategicEntity/AIStrategicArea.cpp", 2),
         (ai / "AIBot/BotNavigation.cpp", 3),
@@ -44,8 +68,6 @@ def stage_coop():
             raise RuntimeError(f"Recheck Android co-op hooks for {relative}")
         path = target / relative
         previous = path.read_text()
-        def original_block(match):
-            return match.group().partition("\n#else\n")[2].removesuffix("#endif\n")
         updated = blocks.sub(original_block, previous)
         for change in changes:
             code = change.group()

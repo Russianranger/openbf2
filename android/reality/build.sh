@@ -23,7 +23,9 @@ test "$(git -C engine rev-parse HEAD)" = "$base"
 if git -C engine apply --check ../patches/0001-gles-native-device.patch 2>/dev/null; then
     git -C engine apply ../patches/0001-gles-native-device.patch
 else
-    git -C engine apply --check --reverse ../patches/0001-gles-native-device.patch
+    git -C engine apply --check --reverse --exclude=Code/BF2/Game/GameLogic/ServerGameLogic.cpp \
+        ../patches/0001-gles-native-device.patch
+    python3 "$here/native/prepare.py" engine --check-spawn-patch
 fi
 # The Android host must never resolve PR's plugin to the BF2 ABI or vice versa.
 if ! grep -q 'aiDll = "pr_ai.so";' engine/Code/BF2/Game/Main/BF2Engine.cpp; then

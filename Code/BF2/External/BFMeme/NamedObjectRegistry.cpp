@@ -22,7 +22,44 @@ const char* separator(const char* name)
     return nullptr;
 }
 }
+#if defined(__ANDROID__) // Thor co-op
+// [CHOSEN] Large menus can have thousands of peers. Keep the two root passes
+// and child-first order, but use stack space only for actual folder depth.
+NameTreeNode::~NameTreeNode()
+{
+    while (next) {
+        NameTreeNode* entry = next;
+        next = entry->next;
+        entry->next = nullptr;
+        delete entry;
+    }
+}
+
+bool NameTreeObjectEntry::visitRegistry(NameTreeNode* node, System* system, bool prepare)
+{
+    for (; node; node = node->next) {
+        if (node->isContainer()) {
+            if (!visitRegistry(node->getChildren(), system, prepare)) return false;
+            continue;
+        }
+        auto* entry = dynamic_cast<NameTreeObjectEntry*>(node);
+        if (!entry) return false;
+        // The visitor clears the actual slot during callbacks and may consume
+        // an unnamed object. Passing a copy would leave a dangling reference.
+        Object*& object = entry->m_object;
+        if (!object) continue;
+        if (prepare) {
+            DeletionStream deletion(true);
+            if (!deletion.streamObject(system, object, "Object", nullptr)) return false;
+        } else if (!destroyRuntimeObject(reinterpret_cast<RuntimeObject*&>(object))) {
+            return false;
+        }
+    }
+    return true;
+}
+#else
 NameTreeNode::~NameTreeNode() { delete next; }
+#endif
 const char* NameTreeNode::getName() { return nullptr; }
 bool NameTreeNode::setName(const char*) { return false; }
 Object* NameTreeNode::getObject() { return nullptr; }
@@ -149,16 +186,27 @@ bool NameTreeContainer::eraseNode(System* system, NameTreeNode* target)
 }
 bool NameTreeContainer::preClose(System* system)
 {
+#if defined(__ANDROID__) // Thor co-op
+    return NameTreeObjectEntry::visitRegistry(this, system, true);
+#else
     if (m_children && !m_children->preClose(system)) return false;
     if (next && !next->preClose(system)) return false;
     return true;
+#endif
 }
+#if defined(__ANDROID__) // Thor co-op
+bool NameTreeContainer::close(System* system)
+{
+    return NameTreeObjectEntry::visitRegistry(this, system, false);
+}
+#else
 bool NameTreeContainer::close(System* system)
 {
     if (m_children && !m_children->close(system)) return false;
     if (next && !next->close(system)) return false;
     return true;
 }
+#endif
 Object* NameTreeContainer::findObject(System* system, const char* path)
 {
     if (!path) return nullptr;
@@ -267,9 +315,13 @@ bool NameTreeObjectEntry::eraseNode(System* system, NameTreeNode* node)
 { return next ? next->eraseNode(system, node) : false; }
 bool NameTreeObjectEntry::close(System* system)
 {
+#if defined(__ANDROID__) // Thor co-op
+    return visitRegistry(this, system, false);
+#else
     if (m_object && !destroyRuntimeObject(reinterpret_cast<RuntimeObject*&>(m_object))) return false;
     if (next && !next->close(system)) return false;
     return true;
+#endif
 }
 Object* NameTreeObjectEntry::findObject(System* system, const char* path)
 {
@@ -300,12 +352,16 @@ bool NameTreeObjectEntry::save(System* system) // 83A270, next visited after fai
 }
 bool NameTreeObjectEntry::preClose(System* system)
 {
+#if defined(__ANDROID__) // Thor co-op
+    return visitRegistry(this, system, true);
+#else
     if (m_object) {
         DeletionStream deletion(true);
         if (!deletion.streamObject(system, m_object, "Object", nullptr)) return false;
     }
     if (next && !next->preClose(system)) return false;
     return true;
+#endif
 }
 bool NameTreeObjectEntry::stream(System* system, Stream* output)
 {

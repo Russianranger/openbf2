@@ -191,6 +191,27 @@ def run_check(name, commands):
     print(f"{name}: {'PASS' if code == 0 else 'FAIL'} ({code})", flush=True)
 
 
+deployment = out / "deployment"
+run_check(
+    "offline-deployment",
+    [
+        [compiler, "-std=c++14", "-static-libstdc++", Path(__file__).with_name("deployment.cpp"),
+         "-o", deployment],
+        *[[args.runner, deployment, mode] for mode in ("bf2", "pr", "lan")],
+    ],
+)
+for client in (["main", "bf2_client_pr"] if args.reality else ["main"]):
+    binary = out / ("cleanup-" + client)
+    run_check(
+        "registry-" + client,
+        [
+            [compiler, "-std=c++14", "-DDEDICATED=0", Path(__file__).with_name("registry_cleanup.cpp"),
+             "-nostdlib++", "-L" + str(libs), "-Wl,-rpath-link," + str(libs),
+             "-l" + client, "-lc++_shared", "-o", binary],
+            [args.runner, binary],
+        ],
+    )
+
 controls = out / "controls"
 run_check(
     "native-controls",

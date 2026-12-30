@@ -329,6 +329,8 @@ public class RealityTest {
         settle(a);
         View root = a.getWindow().getDecorView();
         find(root, "Bot routing").performClick();
+        find(root, "Bot start").performClick();
+        find(root, "Bot activity").performClick();
         find(root, "Map rotation").performClick();
         dialog().getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
         item(0);
@@ -367,6 +369,8 @@ public class RealityTest {
         assertEquals(3, launch.getIntExtra("hud", -1));
         assertTrue(launch.getBooleanExtra("trace", false));
         assertFalse(launch.getBooleanExtra("assistedBots", true));
+        assertTrue(launch.getBooleanExtra("earlyBots", false));
+        assertFalse(launch.getBooleanExtra("botActivity", true));
         flow.pause().stop().destroy();
     }
     @Test public void hudUpdatesWhenVisibleAndDropsStaleLabels() {
@@ -438,6 +442,8 @@ public class RealityTest {
         assertNotNull(intent);
         assertEquals(GameActivity.class.getName(), intent.getComponent().getClassName());
         assertTrue(intent.getBooleanExtra("assistedBots", false));
+        assertFalse(intent.getBooleanExtra("earlyBots", true));
+        assertTrue(intent.getBooleanExtra("botActivity", false));
         assertEquals(32, RealityData.checked(game).maps.get(0).size);
         assertTrue(read(game, "mods/pr/AI/AIDefault.ai").contains("setMaxNBots 15"));
         assertEquals(60, Graphics.fpsCap(game));

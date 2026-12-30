@@ -243,6 +243,7 @@ public final class GameActivity extends SDLActivity {
         try {
             boolean assisted = options.contains("--coop") && getIntent().getBooleanExtra("assistedBots", false);
             android.system.Os.setenv("THOR_BOT_ROUTING", assisted ? "1" : "0", true);
+            if (options.contains("--coop")) BotActivityView.configure(getIntent());
         } catch (android.system.ErrnoException e) {
             Log.w(TAG, "Unable to select bot routing", e);
         }
@@ -267,6 +268,7 @@ public final class GameActivity extends SDLActivity {
             int gameWidth = getIntent().getIntExtra("gameWidth", 1280);
             int gameHeight = getIntent().getIntExtra("gameHeight", 720);
             overlay.setGameResolution(gameWidth, gameHeight);
+            if (options.contains("--coop")) BotActivityView.attach(this);
             Log.i("BF2MenuTouch", "gameWidth=" + gameWidth + " gameHeight=" + gameHeight);
             addContentView(overlay, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

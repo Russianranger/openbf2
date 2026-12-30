@@ -40,6 +40,8 @@ The executed fixtures are:
 | Match menus | Packaged action mapper and BF2 HUD filter, 16 transitions | Local player, game state and screen callbacks supplied by test |
 | Native ammo and ADS | `HudAmmo`, `VehicleInformation` and `WeaponHud` from `libmain.so`, 29 checks | Controlled weapon counts, HUD flags and zoom |
 | Terrain cleanup | 100 create/release cycles in the packaged renderer when `--renderer-build` is set | Requires Ninja and the matching build tree. Test supplies empty renderer lists and water shader entries without a GPU or map. |
+| Menu registry | Each client visits named and anonymous objects in order, rejects a failed callback and releases three lists of 65,536 entries on a 256 KiB stack | Controlled menu objects without game content |
+| Bot deployment | Production selection and sampling code with 63 bots, two objectives, a restricted group and a single opposing flag | Controlled positions and player states, no live match |
 | UI/Flash | Real host, event/class registries, Swiff parser/glyph service and renderer font lifecycle; 23 checks | Generated SWF; no GPU/window/full game |
 | Effect state | Existing 40-check fixture linked directly to packaged `libRendDX9.so` | Recording state manager; no effect implementation compiled into test |
 | Effect structures | Public exported effect ABI from packaged renderer; 53 checks | Named light/anonymous 7-matrix payload, descriptors/member reads/writes; no GPU or private effect internals |

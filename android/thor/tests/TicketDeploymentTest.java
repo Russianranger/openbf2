@@ -156,6 +156,7 @@ public final class TicketDeploymentTest {
         throw new AssertionError("Layout not found: " + target);
     }
     private boolean launchedAssisted;
+    private Intent lastLaunch;
     private List<String> deploy(String label) {
         click(label);
         Intent intent = Shadows.shadowOf(activity).getNextStartedActivity();
@@ -167,6 +168,7 @@ public final class TicketDeploymentTest {
         } catch (ReflectiveOperationException ignored) { }
         assertNotNull("No launch after " + label + ": " + message, intent);
         assertTrue(intent.hasExtra("assistedBots"));
+        lastLaunch = intent;
         launchedAssisted = intent.getBooleanExtra("assistedBots", false);
         String[] args = intent.getStringArrayExtra("args");
         assertNotNull("Expected a new launch, not a resume", args);
@@ -181,7 +183,31 @@ public final class TicketDeploymentTest {
         assertFalse(prefs.getBoolean("assistedBots", true));
         List<String> args = deploy("Deploy");
         assertFalse(launchedAssisted);
+        assertFalse(lastLaunch.getBooleanExtra("earlyBots", true));
+        assertTrue(lastLaunch.getBooleanExtra("botActivity", false));
         assertEquals("50", flag(args, "--bot-skill"));
+    }
+
+    @Test public void immediateStartAndHiddenMonitorAreIndependentOfRouting() {
+        click("Bot start · Wait for me");
+        click("Bot activity · On");
+        required(root(), "Bot start · Immediate");
+        required(root(), "Bot activity · Off");
+        assertTrue(prefs.getBoolean("earlyBots", false));
+        assertFalse(prefs.getBoolean("botActivity", true));
+        deploy("Deploy");
+        assertTrue(launchedAssisted);
+        assertTrue(lastLaunch.getBooleanExtra("earlyBots", false));
+        assertFalse(lastLaunch.getBooleanExtra("botActivity", true));
+    }
+
+    @Test public void activityLabelsKeepUnmeasuredBotsSeparate() {
+        long stamp = 23L << 41;
+        assertEquals("", BotActivityView.label(stamp));
+        assertTrue(BotActivityView.label(stamp | (1L << 40) | 63L).contains("Waiting for you"));
+        assertTrue(BotActivityView.label(stamp | (63L << 10) | 63L).contains("Measuring"));
+        long moving = stamp | (1L << 30) | (62L << 20) | (63L << 10) | 63L;
+        assertEquals("BOTS   63/63 deployed   ·   62 moving   ·   1 stationary", BotActivityView.label(moving));
     }
 
     @Test public void localSkillAndNativeResolutionFrameCap() {
@@ -291,6 +317,8 @@ public final class TicketDeploymentTest {
         List<String> args = deploy("Deploy");
         assertEquals("gpm_cq", flag(args, "--mode"));
         assertFalse(launchedAssisted);
+        assertFalse(lastLaunch.hasExtra("earlyBots"));
+        assertFalse(lastLaunch.hasExtra("botActivity"));
         assertEquals("0", flag(args, "--team1-bots")); assertEquals("0", flag(args, "--team2-bots"));
         assertNull(flag(args, "--tickets-team1")); assertEquals("1725", flag(args, "--tickets-team2"));
     }
@@ -299,6 +327,8 @@ public final class TicketDeploymentTest {
         save("1000", "1500");
         List<String> menu = deploy("Battlefield 2 main menu");
         assertFalse(launchedAssisted);
+        assertFalse(lastLaunch.hasExtra("earlyBots"));
+        assertFalse(lastLaunch.hasExtra("botActivity"));
         assertNull(flag(menu, "--tickets-team1")); assertNull(flag(menu, "--tickets-team2"));
         controller.pause().resume();
         click("LAN"); click("Host LAN Conquest");
@@ -309,6 +339,8 @@ public final class TicketDeploymentTest {
         assertNotNull(host);
         assertFalse(host.getBooleanExtra("offlineCareer", true));
         assertFalse(host.getBooleanExtra("assistedBots", true));
+        assertFalse(host.hasExtra("earlyBots"));
+        assertFalse(host.hasExtra("botActivity"));
         List<String> args = Arrays.asList(host.getStringArrayExtra("args"));
         assertTrue(args.contains("--hosted")); assertFalse(args.contains("--coop"));
         assertNull(flag(args, "--tickets-team1")); assertNull(flag(args, "--tickets-team2"));

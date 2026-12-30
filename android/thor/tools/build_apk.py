@@ -74,6 +74,11 @@ def build(args, out):
     for name in ("libaidll.so", "libpr_ai.so"):
         if b"THOR_BOT_ROUTING\0" not in runtime[name].read_bytes():
             raise ValueError("Rebuild the AI plugin with offline routing support: " + name)
+    for name in ("libmain.so", "libbf2_client_pr.so"):
+        client = runtime[name].read_bytes()
+        if not all(marker in client for marker in (b"THOR_BOT_START\0", b"THOR_BOT_ACTIVITY\0",
+                   b"Java_com_mackillergr_bf2_BotActivityView_nativeSnapshot\0")):
+            raise ValueError("Rebuild the client with deployment controls and bot activity support: " + name)
     image = runtime["libbf2_client_pr.so"].read_bytes()
     if not all(key in image for key in (b"THOR_PR_RESULTS\0", b"THOR_PR_MAP_COUNT\0")):
         raise ValueError("The PR client is missing rotation or career support. Rebuild with android/reality/build.sh.")

@@ -105,6 +105,16 @@
 #include "../Objects/Game/ArtilleryHandler.h"         // ArtilleryManager lifecycle
 #include "../Objects/Game/CommanderToolsManager.h"    // commander tool state / lifecycle
 #include "../Objects/Game/UAVVehicleManager.h"        // UAV object lifecycle
+#if defined(__ANDROID__) // Thor co-op
+#include "../ThorDeployment.h"
+#include <jni.h>
+static thorcoop::Activity thorActivity;
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_mackillergr_bf2_BotActivityView_nativeSnapshot(JNIEnv*, jclass)
+{
+    return static_cast<jlong>(thorActivity.read());
+}
+#endif
 #include "../Objects/Game/SupplyDropManager.h"        // TU-static manager tick
 
 namespace dice {
@@ -635,6 +645,13 @@ void ServerGameLogic::uPlayingSpawning(float)                                   
 {
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();  // +0x3C
 
+#if defined(__ANDROID__) // Thor co-op
+    static const bool monitor = thorcoop::startPolicy() != thorcoop::Start::Default &&
+                                std::getenv("THOR_BOT_ACTIVITY") != nullptr;
+    if (monitor)
+        thorActivity.sample(players, WorldPref::getTickCount(),
+                            !m_shouldUpdateTicketSystem && thorcoop::startPolicy() == thorcoop::Start::WithPlayer);
+#endif
     // pass 1: is the chosen spawn group still valid?
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
@@ -776,6 +793,9 @@ void ServerGameLogic::uFirstPlaying()
 // restarts the map or loads the next one, then parks the countdown at 9999.
 void ServerGameLogic::uFirstEndGame()
 {
+#if defined(__ANDROID__) // Thor co-op
+    thorActivity.reset();
+#endif
     m_firstEndGame = false;                                                    // +0x1F2
     const int endOfRoundDelay = serverSettings->m_endOfRoundDelay;             // ServerSettings +0xF8
     m_endOfRoundDelay = static_cast<float>(endOfRoundDelay);                   // +0x200
@@ -1935,9 +1955,18 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
         if (settings->boolGet(std::string("UseAI"), false) == 1)
             refuseBecauseAI = (player->getIsAIPlayer() == 1);           // +0x64
     }
+#if defined(__ANDROID__) // Thor co-op
+    refuseBecauseAI = thorcoop::waitForPlayer(thorcoop::startPolicy(), refuseBecauseAI,
+                                               m_shouldUpdateTicketSystem, player->getIsAIPlayer());
+#endif
     if (refuseBecauseAI)
         return;
 
+#if defined(__ANDROID__) // Thor co-op
+    // Local rounds start on the successful spawn below. A refused kit or stale
+    // human point must not release the wave or start draining tickets.
+    if (thorcoop::startPolicy() == thorcoop::Start::Default)
+#endif
     m_shouldUpdateTicketSystem = true;
 
     if (!player->getSpawnGroup() && !at)                                // +0x158
@@ -1996,7 +2025,14 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
         if (group->getTeam() != player->getTeam())      { player->setSpawnGroup(0); return; }   // +0x1C
         if (group->getSquad() > 0 &&                                                            // +0x24
             group->getSquad() != player->getSquadId())  { player->setSpawnGroup(0); return; }   // +0x10C
+#if defined(__ANDROID__) // Thor co-op
+        spawnPoint = group->getSpawnPoint(player->getIsAIPlayer());
+        if (player->getIsAIPlayer() && thorcoop::assisted() && !m_byte26B)
+            spawnPoint = thorcoop::distribute(player, world::playerManager->getPlayers(),
+                static_cast<SpawnManager*>(spawnManager)->getSpawnGroups(), spawnPoint);
+#else
         spawnPoint = group->getSpawnPoint(player->getIsAIPlayer());                              // +0x44
+#endif
         if (!spawnPoint)                               { player->setSpawnGroup(0); return; }
     }
 

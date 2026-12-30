@@ -95,6 +95,10 @@ public:
     bool nodePath(NameTreeNode*, char*, int) override;
     bool stream(System*, Stream*) override;
 private:
+#if defined(__ANDROID__) // Thor co-op
+    friend class NameTreeContainer;
+    static bool visitRegistry(NameTreeNode*, System*, bool prepare);
+#endif
     Object* m_object; // +8, lifetime belongs to explicit close, not destructor
 };
 } }

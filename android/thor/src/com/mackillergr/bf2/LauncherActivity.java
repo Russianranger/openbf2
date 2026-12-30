@@ -34,7 +34,7 @@ public final class LauncherActivity extends Activity {
     private EditText player, endpoint, gameKey;
     private CheckBox turnip, touch;
     private Button deploy, mapPicker, sizePicker, finishMatch, ticketPicker, skillPicker, capPicker;
-    private Button routingPicker;
+    private Button routingPicker, startPicker, activityPicker;
     private int botSkill, frameCap;
     private final Button[] rosterButtons = new Button[4];
     private GameContent.Layout layout;
@@ -256,6 +256,16 @@ public final class LauncherActivity extends Activity {
             updateRoster();
         }, false);
         routingPicker.setTextSize(13);
+        startPicker = button(roster, "", () -> {
+            prefs.edit().putBoolean("earlyBots", !prefs.getBoolean("earlyBots", false)).apply();
+            updateRoster();
+        }, false);
+        startPicker.setTextSize(13);
+        activityPicker = button(roster, "", () -> {
+            prefs.edit().putBoolean("botActivity", !prefs.getBoolean("botActivity", true)).apply();
+            updateRoster();
+        }, false);
+        activityPicker.setTextSize(13);
         updateRoster();
         space(roster, 8);
         ticketPicker = button(roster, "Starting tickets · Map default", this::chooseTickets, false);
@@ -405,6 +415,10 @@ public final class LauncherActivity extends Activity {
         skillPicker.setEnabled(allowBots);
         routingPicker.setText("Bot routing · " + (prefs.getBoolean("assistedBots", true) ? "Assisted" : "Original"));
         routingPicker.setEnabled(allowBots);
+        startPicker.setText("Bot start · " + (prefs.getBoolean("earlyBots", false) ? "Immediate" : "Wait for me"));
+        activityPicker.setText("Bot activity · " + (prefs.getBoolean("botActivity", true) ? "On" : "Off"));
+        startPicker.setEnabled(allowBots);
+        activityPicker.setEnabled(allowBots);
         for (Button control : rosterButtons) control.setEnabled(allowBots);
         for (int i = 0; i < 2; i++) number[i].setText(String.valueOf(allowBots ? bots[i] : 0));
         matchSize.setText(allowBots ? (bots[0] + bots[1]) + " bots  ·  1 human"
@@ -736,6 +750,10 @@ public final class LauncherActivity extends Activity {
             args = GameLaunchPlan.withOptions(args, frameCap, botSkill, mode == Mode.COOP && layout.botsSupported);
             i.putExtra("assistedBots", mode == Mode.COOP && layout.botsSupported
                     && prefs.getBoolean("assistedBots", true));
+            if (mode == Mode.COOP && layout.botsSupported && bots[0] + bots[1] > 0) {
+                i.putExtra("earlyBots", prefs.getBoolean("earlyBots", false));
+                i.putExtra("botActivity", prefs.getBoolean("botActivity", true));
+            }
             i.putExtra("frameCap", frameCap);
             i.putExtra("args", args); i.putExtra("gameWidth", width); i.putExtra("gameHeight", height);
             i.putExtra("touch", touch.isChecked()); openingGame = true; startActivity(i);
